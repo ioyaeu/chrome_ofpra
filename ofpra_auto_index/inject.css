@@ -1,0 +1,75 @@
+.gemini-auto-index-btn {
+    background-color: #0056b3;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 2px 10px;
+    margin-left: 10px;
+    cursor: pointer;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    font-size: 13px;
+    transition: background 0.2s;
+}
+
+.gemini-auto-index-btn:hover {
+    background-color: #004494;
+}
+
+.gemini-auto-index-btn:disabled {
+    background-color: #ccc;
+    cursor: wait;
+}
+
+.gemini-model-selector {
+    background-color: #f8f9fa;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    padding: 0 5px;
+    height: 30px;
+    font-size: 12px;
+    color: #495057;
+    margin-left: 10px;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.gemini-model-selector:focus {
+    border-color: #0056b3;
+    outline: none;
+}
+
+.monocle-App select.gemini-model-selector {
+    font-size: small;
+}
+
+.gemini-auto-index-btn.secondary {
+    background-color: #28a745;
+    /* Green for alternative path */
+}
+
+.gemini-auto-index-btn.secondary:hover {
+    background-color: #218838;
+}
+
+.gemini-loading-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid white;
+    border-top: 2px solid transparent;
+    border-radius: 50%;
+    animation: gemini-spin 1s linear infinite;
+}
+
+@keyframes gemini-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}

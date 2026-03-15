@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>OFPRA Auto-Index Options</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            padding: 20px;
+            width: 400px;
+        }
+
+        .field {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        input[type="password"] {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 10px 15px;
+            background: #0056b3;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #004494;
+        }
+
+        .status {
+            margin-top: 10px;
+            color: green;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Settings</h2>
+    <div class="field">
+        <label for="apiKey">Gemini API Key:</label>
+        <input type="password" id="apiKey" placeholder="Enter your Google AI API Key">
+    </div>
+    <div class="field">
+        <label for="model">Gemini Model:</label>
+        <select id="model" style="width: 100%; padding: 8px;">
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
+            <option value="gemini-3-flash-preview">Gemini 3 Flash (Preview)</option>
+            <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Preview)</option>
+            <option value="gemini-embedding-001">Gemini embedding</option>
+        </select>
+    </div>
+    <button id="save">Save Settings</button>
+    <button id="test" style="background: #28a745; margin-left: 10px;">Test Connection</button>
+    <div id="status" class="status"></div>
+    <script src="options.js"></script>
+</body>
+
+</html>

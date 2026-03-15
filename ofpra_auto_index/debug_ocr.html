@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <title>OCR Multi-Strategy Benchmark</title>
+    <script src="lib/tesseract.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+            background: #f4f7f9;
+            color: #333;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: white;
+            padding: 15px 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+
+        h2 {
+            margin: 0;
+            color: #0056b3;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .benchmark-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+
+        .strategy-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border: 2px solid transparent;
+            transition: transform 0.2s;
+        }
+
+        .strategy-card.best {
+            border-color: #28a745;
+            transform: scale(1.02);
+        }
+
+        .strategy-card.best::before {
+            content: "🏆 MEILLEUR SCORE";
+            display: block;
+            background: #28a745;
+            color: white;
+            text-align: center;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 4px;
+        }
+
+        .strategy-header {
+            padding: 15px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .strategy-name {
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+
+        .score-badge {
+            background: #0056b3;
+            color: white;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+
+        .image-preview {
+            width: 100%;
+            height: 250px;
+            background: #e9ecef;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .image-preview img,
+        .image-preview canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .text-output {
+            padding: 15px;
+        }
+
+        pre {
+            background: #fdfdfd;
+            padding: 10px;
+            border: 1px solid #eee;
+            border-radius: 6px;
+            font-size: 11px;
+            height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin: 0;
+            line-height: 1.4;
+            color: #444;
+        }
+
+        .status-bar {
+            margin-top: 20px;
+            padding: 12px;
+            background: #e7f3ff;
+            border-radius: 8px;
+            font-weight: 500;
+            font-size: 0.95em;
+            border-left: 5px solid #0056b3;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: none;
+            background: #0056b3;
+            color: white;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        button:hover {
+            background: #004494;
+        }
+
+        button.secondary {
+            background: #6c757d;
+        }
+
+        button.secondary:hover {
+            background: #5a6268;
+        }
+
+        select {
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            min-width: 200px;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h2>📑 OCR Multi-Strategy Benchmark</h2>
+        <div class="controls">
+            <select id="fixture-select">
+                <option value="">Chargement des fixtures...</option>
+            </select>
+            <div class="file-input-wrapper">
+                <button class="secondary">📁 Parcourir...</button>
+                <input type="file" id="local-file-picker" accept="image/*">
+            </div>
+            <button onclick="runBenchmark()">Lancer le Benchmark</button>
+        </div>
+    </div>
+
+    <div id="status" class="status-bar">📂 Prêt à comparer les stratégies... Sélectionnez une image pour commencer.
+    </div>
+
+    <div id="source-preview-container"
+        style="margin: 20px 0; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); display: flex; flex-direction: column; align-items: center;">
+        <h3 style="margin-top: 0; color: #666; font-size: 0.9em; text-transform: uppercase; letter-spacing: 1px;">Aperçu
+            de la Source</h3>
+        <div
+            style="max-height: 400px; width: 100%; display: flex; justify-content: center; overflow: hidden; background: #eee; border-radius: 8px;">
+            <img id="img-original" src="" style="max-width: 100%; max-height: 400px; object-fit: contain;">
+        </div>
+    </div>
+
+    <div class="benchmark-grid">
+        <!-- Strategy 3: ADAPTIVE THRESHOLD -->
+        <div id="card-adaptive" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">C : Adaptatif</span>
+                <span id="score-adaptive" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-adaptive"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-adaptive">En attente...</pre>
+            </div>
+        </div>
+
+        <!-- Strategy 4: OTSU BINARIZATION -->
+        <div id="card-otsu" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">D : Otsu</span>
+                <span id="score-otsu" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-otsu"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-otsu">En attente...</pre>
+            </div>
+        </div>
+
+        <!-- Strategy 5: SAUVOLA LOCAL THRESHOLD -->
+        <div id="card-sauvola" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">E : Sauvola</span>
+                <span id="score-sauvola" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-sauvola"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-sauvola">En attente...</pre>
+            </div>
+        </div>
+
+        <!-- Strategy 6: CONTRAST STRETCH (AUTO-LEVEL) -->
+        <div id="card-stretch" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">F : Extension Contraste</span>
+                <span id="score-stretch" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-stretch"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-stretch">En attente...</pre>
+            </div>
+        </div>
+
+        <!-- Strategy 7: MEDIAN FILTER (DENOISE) -->
+        <div id="card-median" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">G : Median (Débruitage)</span>
+                <span id="score-median" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-median"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-median">En attente...</pre>
+            </div>
+        </div>
+
+        <!-- Strategy 12: BACKGROUND NEUTRALIZATION -->
+        <div id="card-neutral" class="strategy-card">
+            <div class="strategy-header">
+                <span class="strategy-name">L : Nettoyage Fond</span>
+                <span id="score-neutral" class="score-badge">0 pts</span>
+            </div>
+            <div class="image-preview">
+                <canvas id="canvas-neutral"></canvas>
+            </div>
+            <div class="text-output">
+                <pre id="text-neutral">En attente...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script src="debug_ocr.js"></script>
+</body>
+
+</html>
