@@ -111,48 +111,92 @@ async function injectButton() {
 
     toolbar.appendChild(modelSelect);
 
-    // 2. Button 1: Vision
-    const btnVision = document.createElement('button');
-    btnVision.id = 'gemini-auto-index-btn';
-    btnVision.className = 'gemini-auto-index-btn';
-    btnVision.innerHTML = '✨ AI Vision';
-    btnVision.style.marginLeft = '10px';
-    btnVision.onclick = startAutoIndex;
-    toolbar.appendChild(btnVision);
+    // 2. Button 1: Single Vision
+    const btnSingle = document.createElement('button');
+    btnSingle.id = 'gemini-single-index-btn';
+    btnSingle.className = 'gemini-auto-index-btn';
+    btnSingle.innerHTML = '📄 Single Vision';
+    btnSingle.title = 'Index current page only';
+    btnSingle.style.marginLeft = '10px';
+    btnSingle.onclick = startSingleIndex;
+    toolbar.appendChild(btnSingle);
+
+    // 3. Button 2: Batch Vision
+    const btnBatch = document.createElement('button');
+    btnBatch.id = 'gemini-batch-index-btn';
+    btnBatch.className = 'gemini-auto-index-btn';
+    btnBatch.innerHTML = '📑 Batch Vision';
+    btnBatch.title = 'Index all pages holistically';
+    btnBatch.style.marginLeft = '5px';
+    btnBatch.onclick = startBatchIndex;
+    toolbar.appendChild(btnBatch);
 }
 
-async function startAutoIndex() {
-    console.log("Starting AI Vision Index (Multi-page)...");
-    const btn = document.getElementById('gemini-auto-index-btn');
+// Extract the high-res image URL based on current page and gallery thumbnails
+function getHighResImageUrl() {
+    try {
+        const pageInput = document.querySelector('input[title="Page courante"]');
+        if (!pageInput) return null;
+        const currentPage = pageInput.getAttribute('aria-valuenow');
+        if (!currentPage) return null;
 
-    btn.disabled = true;
-    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Loading Pages...';
+        const galleryItems = Array.from(document.querySelectorAll('.monocle-GalleryItem'));
+        const targetItem = galleryItems.find(item => {
+            const indexSpan = item.querySelector('.monocle-GalleryItem-index');
+            return indexSpan && indexSpan.textContent.trim() === currentPage;
+        });
 
-    // 0. Extract ALL High Res Image URLs from the document
-    const imageUrls = await getHighResImageUrls();
+        if (!targetItem) return null;
+        const thumbImg = targetItem.querySelector('img.monocle-GalleryItem-thumbnail');
+        if (!thumbImg) return null;
 
-    if (!imageUrls || imageUrls.length === 0) {
-        alert("Could not detect document images. Make sure the gallery is accessible.");
-        resetButton(btn, '✨ AI Vision');
+        let hdUrl = thumbImg.dataset.src || thumbImg.src;
+        if (!hdUrl) return null;
+
+        // Known OFPRA path mapping from IpfServer to IIIF
+        const urlObj = new URL(hdUrl, window.location.origin);
+        const fif = urlObj.searchParams.get('FIF');
+        if (fif) {
+            const iiifPath = fif
+                .replace('/home/httpd/ofpra/diffusion/prod/app/webroot/data/files/ofpra.diffusion/images/', 'mnt/disk2/cache/ofpra_diffusion/')
+                .replace('.jpg', '/FOND.TIF');
+            return `https://archives.ofpra.gouv.fr/iiif/${iiifPath}/full/max/0/default.jpg`;
+        }
+
+        hdUrl = hdUrl.replace(/HEI=\d+/, 'HEI=1024').replace(/QLT=\d+/, 'QLT=90');
+        if (!hdUrl.includes('WIDTH=')) hdUrl += '&WIDTH=1024';
+        else hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
+        return hdUrl;
+    } catch (e) {
+        console.error("Error in getHighResImageUrl:", e);
+        return null;
+    }
+}
+
+async function startSingleIndex() {
+    console.log("Starting AI Single Vision Index...");
+    const btn = document.getElementById('gemini-single-index-btn');
+    const imageUrl = getHighResImageUrl();
+
+    if (!imageUrl) {
+        alert("Could not detect document image URL.");
         return;
     }
 
-    console.log(`Found ${imageUrls.length} pages to analyze.`);
-    btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing ${imageUrls.length} pages...`;
+    btn.disabled = true;
+    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Analyzing...';
 
-    // 1. Gather existing indexations to send to Gemini to prevent duplicates
     const existingIndexations = await getExistingIndexations();
-    console.log("Found existing indexations to preserve:", existingIndexations);
 
     try {
         chrome.runtime.sendMessage({
-            action: "extractData",
-            imageUrls: imageUrls, // Array of URLs
-            existingNames: existingIndexations // Send to background script
+            action: "extractDataSingle",
+            imageUrl: imageUrl,
+            existingNames: existingIndexations
         }, async (response) => {
             if (response.error) {
                 alert("Error: " + response.error);
-                resetButton(btn, '✨ AI Vision');
+                resetButton(btn, '📄 Single Vision');
                 return;
             }
 
@@ -163,15 +207,107 @@ async function startAutoIndex() {
                     if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
                 }
                 btn.innerHTML = '✅ Done!';
-                setTimeout(() => resetButton(btn, '✨ AI Vision'), 3000);
+                setTimeout(() => resetButton(btn, '📄 Single Vision'), 3000);
             } catch (e) {
                 alert("Error: " + e.message);
-                resetButton(btn, '✨ AI Vision');
+                resetButton(btn, '📄 Single Vision');
             }
         });
     } catch (e) {
         alert("Runtime error: " + e.message);
-        resetButton(btn, '✨ AI Vision');
+        resetButton(btn, '📄 Single Vision');
+    }
+}
+
+async function startBatchIndex() {
+    console.log("Starting AI Vision Index (Multi-page)...");
+    const btn = document.getElementById('gemini-batch-index-btn');
+
+    btn.disabled = true;
+    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Loading Pages...';
+
+    // Extract ALL High Res Image URLs from the document gallery
+    const imageUrls = await getHighResImageUrls();
+
+    if (!imageUrls || imageUrls.length === 0) {
+        alert("Could not detect document images. Make sure the gallery is accessible.");
+        resetButton(btn, '📑 Batch Vision');
+        return;
+    }
+
+    console.log(`Found ${imageUrls.length} pages to analyze.`);
+    btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing ${imageUrls.length} pages...`;
+
+    // Try to get all indexations from all pages. Since this is complex, we just pass empty or current 
+    // to rely mainly on Gemini's raw extraction. For batch, we'll read existing per-page later.
+    const existingIndexations = await getExistingIndexations();
+
+    try {
+        chrome.runtime.sendMessage({
+            action: "extractDataBatch",
+            imageUrls: imageUrls,
+            existingNames: existingIndexations // We send current page's names for context, though less useful for all pages
+        }, async (response) => {
+            if (response.error) {
+                alert("Error: " + response.error);
+                resetButton(btn, '📑 Batch Vision');
+                return;
+            }
+
+            try {
+                const people = Array.isArray(response.data) ? response.data : [response.data];
+
+                for (let i = 0; i < people.length; i++) {
+                    const person = people[i];
+
+                    // Auto-navigate to the correct page if Gemini returned a page_number
+                    if (person.page_number && person.page_number >= 1 && person.page_number <= imageUrls.length) {
+                        await navigateToPage(person.page_number);
+                        await new Promise(r => setTimeout(r, 1000)); // wait for page change and re-render
+                    }
+
+                    // Re-read existing indexations for the NEW current page
+                    const currentPageIndexations = await getExistingIndexations();
+
+                    await applyData(person, currentPageIndexations);
+                    if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
+                }
+                btn.innerHTML = '✅ Done!';
+                setTimeout(() => resetButton(btn, '📑 Batch Vision'), 3000);
+            } catch (e) {
+                alert("Error: " + e.message);
+                resetButton(btn, '📑 Batch Vision');
+            }
+        });
+    } catch (e) {
+        alert("Runtime error: " + e.message);
+        resetButton(btn, '📑 Batch Vision');
+    }
+}
+
+// Helper to auto-navigate the OFPRA viewer to a specific page number
+async function navigateToPage(targetPageNumber) {
+    const pageInput = document.querySelector('input[title="Page courante"]');
+    if (pageInput) {
+        const currentPage = parseInt(pageInput.getAttribute('aria-valuenow'), 10);
+        if (currentPage === targetPageNumber) {
+            console.log(`Already on page ${targetPageNumber}`);
+            return;
+        }
+    }
+
+    console.log(`Navigating to page ${targetPageNumber}...`);
+    // Find the gallery item for this page and click it
+    const galleryItems = Array.from(document.querySelectorAll('.monocle-GalleryItem'));
+    const targetItem = galleryItems.find(item => {
+        const indexSpan = item.querySelector('.monocle-GalleryItem-index');
+        return indexSpan && parseInt(indexSpan.textContent.trim(), 10) === targetPageNumber;
+    });
+
+    if (targetItem) {
+        targetItem.click();
+    } else {
+        console.warn(`Could not find gallery item to navigate to page ${targetPageNumber}`);
     }
 }
 
