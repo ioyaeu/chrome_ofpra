@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "OFPRA Auto-Index ✨",
+  "name": "OFPRA Auto-Index (Local) ✨",
   "version": "1.0",
-  "description": "Automate OFPRA archival indexing using Gemini Vision.",
+  "description": "Automate OFPRA archival indexing using Local OCR and Gemini.",
   "permissions": [
     "activeTab",
     "scripting",

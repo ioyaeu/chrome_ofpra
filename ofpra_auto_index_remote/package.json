@@ -1,0 +1,11 @@
+{
+    "name": "ofpra-auto-index",
+    "version": "1.0.0",
+    "description": "OFPRA Archival Indexing Automation Extension",
+    "main": "background.js",
+    "scripts": {
+        "start": "node server.js"
+    },
+    "author": "",
+    "license": "ISC"
+}

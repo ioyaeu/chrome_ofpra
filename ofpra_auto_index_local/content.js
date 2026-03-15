@@ -105,15 +105,6 @@ async function injectButton() {
 
     toolbar.appendChild(modelSelect);
 
-    // 2. Button 1: Vision
-    const btnVision = document.createElement('button');
-    btnVision.id = 'gemini-auto-index-btn';
-    btnVision.className = 'gemini-auto-index-btn';
-    btnVision.innerHTML = '✨ AI Vision';
-    btnVision.style.marginLeft = '10px';
-    btnVision.onclick = startAutoIndex;
-    toolbar.appendChild(btnVision);
-
     // 3. Button 2: Local OCR
     const btnLocal = document.createElement('button');
     btnLocal.id = 'local-ocr-index-btn';
@@ -122,46 +113,6 @@ async function injectButton() {
     btnLocal.style.marginLeft = '10px';
     btnLocal.onclick = startLocalAutoIndex;
     toolbar.appendChild(btnLocal);
-}
-
-async function startAutoIndex() {
-    console.log("Starting AI Vision Index...");
-    const btn = document.getElementById('gemini-auto-index-btn');
-    const imageUrl = getHighResImageUrl();
-
-    if (!imageUrl) {
-        alert("Could not detect document image URL.");
-        return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Analyzing...';
-
-    try {
-        chrome.runtime.sendMessage({ action: "extractData", imageUrl: imageUrl }, async (response) => {
-            if (response.error) {
-                alert("Error: " + response.error);
-                resetButton(btn, '✨ AI Vision');
-                return;
-            }
-
-            try {
-                const people = Array.isArray(response.data) ? response.data : [response.data];
-                for (let i = 0; i < people.length; i++) {
-                    await applyData(people[i]);
-                    if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
-                }
-                btn.innerHTML = '✅ Done!';
-                setTimeout(() => resetButton(btn, '✨ AI Vision'), 3000);
-            } catch (e) {
-                alert("Error: " + e.message);
-                resetButton(btn, '✨ AI Vision');
-            }
-        });
-    } catch (e) {
-        alert("Runtime error: " + e.message);
-        resetButton(btn, '✨ AI Vision');
-    }
 }
 
 async function startLocalAutoIndex() {
