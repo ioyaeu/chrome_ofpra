@@ -505,22 +505,11 @@ async function applyData(data, existingNames = []) {
     fill("-commentaires", data.comments);
     if (data.gender) fill("-sexe", data.gender);
 
-    // 6. Click "Enregistrer" (Save) button to commit the entry as a draft
-    // The button likely has title="Enregistrer" or similar
-    console.log("Saving entry...");
-    const saveBtn = document.querySelector('button[title="Enregistrer"], button[aria-label="Enregistrer"], button.monocle-Button--primary');
-    if (saveBtn) {
-        // Wait briefly for React/Vue states to update before clicking save
-        await new Promise(r => setTimeout(r, 800));
-        saveBtn.click();
-        console.log("Save clicked.");
-        // Wait for the save request to resolve before letting the script continue
-        await new Promise(r => setTimeout(r, 2000));
-    } else {
-        console.warn("Save button ('Enregistrer') not found. Entry stays in edit mode.");
-        // Wait to let Monocle's auto-draft debounce handle the changes safely
-        await new Promise(r => setTimeout(r, 2500));
-    }
+    // 6. Wait for Monocle's native auto-draft to save the changes
+    // We no longer click "Enregistrer" manually because it creates a race condition
+    // and a double-save with Monocle's internal state system, leading to 500 errors.
+    console.log("Waiting for auto-draft to synchronize...");
+    await new Promise(r => setTimeout(r, 2500));
 
     console.log("Processing finished for:", data.surname_firstname);
 }
