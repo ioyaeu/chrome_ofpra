@@ -2,7 +2,7 @@
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "extractData") {
-        handleExtraction(request.imageUrl, sender.tab.id, sendResponse);
+        handleExtraction(request, sender.tab.id, sendResponse);
         return true;
     }
 });
@@ -14,7 +14,8 @@ function sendStatus(tabId, status) {
     console.log("Status:", status);
 }
 
-async function handleExtraction(imageUrl, tabId, sendResponse) {
+async function handleExtraction(request, tabId, sendResponse) {
+    const imageUrl = request.imageUrl;
     sendStatus(tabId, "Starting extraction for: " + imageUrl);
     try {
         const { apiKey, selectedModel } = await chrome.storage.sync.get(['apiKey', 'selectedModel']);
@@ -64,8 +65,19 @@ async function handleExtraction(imageUrl, tabId, sendResponse) {
         // 3. Call Gemini Vision
         const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
 
+        let duplicatesContext = "";
+        if (request.existingNames && request.existingNames.length > 0) {
+            duplicatesContext = `
+            CRITICAL - DUPLICATE PREVENTION:
+            The following people are ALREADY indexed on this page: ${JSON.stringify(request.existingNames)}.
+            If you extract information for these exact people, you MUST return their 'surname_firstname' EXACTLY as it is written in that list so the system can merge the data instead of duplicating them. Do NOT create slight variations of these names.
+            Extract the rest of their data normally to fill in any missing fields.
+            `;
+        }
+
         const prompt = `You are an expert archivist. Analyze this historical document from the OFPRA archives.
         Identify ALL people that require indexing based on the document (e.g., the main subject, their spouse if mentioned with enough details, etc.).
+        ${duplicatesContext}
 
         Follow these OFFICIAL INDEXING GUIDELINES strictly:
         - LANGUAGE DETECTION: Identify the source language of the document.

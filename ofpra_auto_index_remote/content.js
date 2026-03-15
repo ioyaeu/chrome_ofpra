@@ -128,8 +128,16 @@ async function startAutoIndex() {
     btn.disabled = true;
     btn.innerHTML = '<div class="gemini-loading-spinner"></div> Analyzing...';
 
+    // 1. Gather existing indexations to send to Gemini to prevent duplicates
+    const existingIndexations = await getExistingIndexations();
+    console.log("Found existing indexations to preserve:", existingIndexations);
+
     try {
-        chrome.runtime.sendMessage({ action: "extractData", imageUrl: imageUrl }, async (response) => {
+        chrome.runtime.sendMessage({
+            action: "extractData",
+            imageUrl: imageUrl,
+            existingNames: existingIndexations // Send to background script
+        }, async (response) => {
             if (response.error) {
                 alert("Error: " + response.error);
                 resetButton(btn, '✨ AI Vision');
@@ -139,7 +147,7 @@ async function startAutoIndex() {
             try {
                 const people = Array.isArray(response.data) ? response.data : [response.data];
                 for (let i = 0; i < people.length; i++) {
-                    await applyData(people[i]);
+                    await applyData(people[i], existingIndexations);
                     if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
                 }
                 btn.innerHTML = '✅ Done!';
@@ -160,7 +168,48 @@ function resetButton(btn, originalText = '✨ AI Vision') {
     btn.innerHTML = originalText;
 }
 
-async function applyData(data) {
+// Scans the active "Indexation" tab for already indexed names
+async function getExistingIndexations() {
+    const existingNames = [];
+
+    // 1. Open Indexation Tab ONLY if not already active to read its contents
+    const indexTab = document.querySelector('li[aria-label="Indexation"], li[title="Indexation"]');
+    if (indexTab) {
+        const isActive = indexTab.classList.contains('is-active') ||
+            indexTab.getAttribute('aria-selected') === 'true';
+
+        if (!isActive) {
+            indexTab.click();
+            await new Promise(r => setTimeout(r, 500));
+        }
+    }
+
+    // 2. Look for the list of indexed items.
+    // In Arkéo, this is typically a table or a list of elements containing the names
+    // We look for elements that might represent a row or a generic text node
+    const nameElements = document.querySelectorAll('.monocle-IndexationList-item-title, .monocle-IndexationListItem-title, [data-field-name="nomprenom"], td:nth-child(1)'); // We guess some likely selectors based on general OFPRA structure
+
+    // If we have a specific table, let's grab text from the first column or matching elements
+    const lists = Array.from(document.querySelectorAll('.monocle-TreeNode-label')); // Often tree nodes hold indexed names in arkéo
+
+    // Add all potential texts found via generalized selectors
+    const nodesToCheck = [...nameElements, ...lists];
+
+    nodesToCheck.forEach(el => {
+        const text = el.textContent.trim();
+        // Heuristic: If it looks like a SURNAME Firstname and is not a UI label
+        if (text && text.length > 2 && text.toUpperCase() !== text && text !== "Indexation nominative") {
+            // Keep unique
+            if (!existingNames.includes(text)) {
+                existingNames.push(text);
+            }
+        }
+    });
+
+    return existingNames;
+}
+
+async function applyData(data, existingNames = []) {
     console.log("Applying data for:", data.surname_firstname);
 
     // 1. Open Indexation Tab ONLY if not already active
@@ -188,23 +237,55 @@ async function applyData(data) {
         await new Promise(r => setTimeout(r, 800));
     }
 
-    // 3. Click "Ajouter" button
-    console.log("Clicking 'Ajouter' button");
-    const addBtn = await waitForElm('button[title="Ajouter"]');
-    if (addBtn) addBtn.click();
+    // 3. Determine if we are Editing or Adding
+    let isEditing = false;
 
-    // 4. Wait for and click "Indexation nominative" in the submenu
-    console.log("Waiting for 'Indexation nominative' submenu item...");
-    await new Promise(r => setTimeout(r, 800)); // Wait for menu to appear
+    if (existingNames.includes(data.surname_firstname)) {
+        console.log(`Person "${data.surname_firstname}" already exists. Entering EDIT mode.`);
 
-    const submenuButtons = Array.from(document.querySelectorAll('button.monocle-Button'));
-    const nominativeBtn = submenuButtons.find(b => b.textContent.trim().includes('Indexation nominative'));
+        // Find the edit button for this specific person
+        // Search the DOM for the text, then find the closest edit button (often a pencil icon)
+        const allTextNodes = [...document.querySelectorAll('*')];
+        const nameElement = allTextNodes.find(el => el.textContent.trim() === data.surname_firstname && el.children.length === 0);
 
-    if (nominativeBtn) {
-        console.log("Clicking 'Indexation nominative'");
-        nominativeBtn.click();
-    } else {
-        console.warn("Submenu item 'Indexation nominative' not found.");
+        if (nameElement) {
+            // Find the closest row/container and then the edit button
+            const container = nameElement.closest('.monocle-TreeNode, tr, li, .monocle-IndexationListItem');
+            if (container) {
+                const editBtn = container.querySelector('button[title*="Modifier"], button[aria-label*="Modifier"], .icon-pencil');
+                if (editBtn) {
+                    editBtn.click();
+                    isEditing = true;
+                    console.log("Clicked Edit button for existing person.");
+                    await new Promise(r => setTimeout(r, 800)); // wait for form
+                }
+            }
+        }
+
+        if (!isEditing) {
+            console.warn(`Could not find Edit button for "${data.surname_firstname}". Fallback to Add new.`);
+        }
+    }
+
+    if (!isEditing) {
+        // Fallback to strict "Add" logic if they don't exist or we couldn't click edit
+        console.log("Clicking 'Ajouter' button");
+        const addBtn = await waitForElm('button[title="Ajouter"]');
+        if (addBtn) addBtn.click();
+
+        // 4. Wait for and click "Indexation nominative" in the submenu
+        console.log("Waiting for 'Indexation nominative' submenu item...");
+        await new Promise(r => setTimeout(r, 800)); // Wait for menu to appear
+
+        const submenuButtons = Array.from(document.querySelectorAll('button.monocle-Button'));
+        const nominativeBtn = submenuButtons.find(b => b.textContent.trim().includes('Indexation nominative'));
+
+        if (nominativeBtn) {
+            console.log("Clicking 'Indexation nominative'");
+            nominativeBtn.click();
+        } else {
+            console.warn("Submenu item 'Indexation nominative' not found.");
+        }
     }
 
     // 5. Wait for form and fill
