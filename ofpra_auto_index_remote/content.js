@@ -187,7 +187,7 @@ async function getExistingIndexations() {
     // 2. Look for the list of indexed items.
     // In Arkéo, this is typically a table or a list of elements containing the names
     // We look for elements that might represent a row or a generic text node
-    const nameElements = document.querySelectorAll('.monocle-IndexationList-item-title, .monocle-IndexationListItem-title, [data-field-name="nomprenom"], td:nth-child(1)'); // We guess some likely selectors based on general OFPRA structure
+    const nameElements = document.querySelectorAll('.monocle-IndexationList-item-title, .monocle-IndexationListItem-title, [data-field-name="nomprenom"], td:nth-child(1), .monocle-AccordionPanel-tab');
 
     // If we have a specific table, let's grab text from the first column or matching elements
     const lists = Array.from(document.querySelectorAll('.monocle-TreeNode-label')); // Often tree nodes hold indexed names in arkéo
@@ -196,7 +196,16 @@ async function getExistingIndexations() {
     const nodesToCheck = [...nameElements, ...lists];
 
     nodesToCheck.forEach(el => {
-        const text = el.textContent.trim();
+        // Clone element to carefully extract text without index spans
+        const clone = el.cloneNode(true);
+        const spansToIgnore = clone.querySelectorAll('.monocle-AnnotationsAccordion-tabIndex');
+        spansToIgnore.forEach(s => s.remove());
+
+        let text = clone.textContent.trim();
+
+        // Sometimes the text has extra line breaks, normalize it
+        text = text.replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
+
         // Heuristic: If it looks like a SURNAME Firstname and is not a UI label
         if (text && text.length > 2 && text.toUpperCase() !== text && text !== "Indexation nominative") {
             // Keep unique
@@ -245,19 +254,36 @@ async function applyData(data, existingNames = []) {
 
         // Find the edit button for this specific person
         // Search the DOM for the text, then find the closest edit button (often a pencil icon)
-        const allTextNodes = [...document.querySelectorAll('*')];
-        const nameElement = allTextNodes.find(el => el.textContent.trim() === data.surname_firstname && el.children.length === 0);
+        const allElements = [...document.querySelectorAll('.monocle-TreeNode-label, .monocle-AccordionPanel-tab, .monocle-IndexationList-item-title')];
+        const nameElement = allElements.find(el => {
+            const clone = el.cloneNode(true);
+            const spansToIgnore = clone.querySelectorAll('.monocle-AnnotationsAccordion-tabIndex');
+            spansToIgnore.forEach(s => s.remove());
+            const textContent = clone.textContent.trim().replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
+            return textContent === data.surname_firstname;
+        });
 
         if (nameElement) {
+            // Si c'est un accordion tab, on clique d'abord dessus pour l'ouvrir
+            if (nameElement.classList.contains('monocle-AccordionPanel-tab')) {
+                nameElement.click();
+                await new Promise(r => setTimeout(r, 500)); // wait for accordion to expand
+            }
+
             // Find the closest row/container and then the edit button
-            const container = nameElement.closest('.monocle-TreeNode, tr, li, .monocle-IndexationListItem');
+            const container = nameElement.closest('.monocle-TreeNode, tr, li, .monocle-IndexationListItem, .monocle-AccordionPanel');
             if (container) {
+                // In some UIs clicking the accordion tab IS the edit trigger. We check for a specific edit button just in case.
                 const editBtn = container.querySelector('button[title*="Modifier"], button[aria-label*="Modifier"], .icon-pencil');
                 if (editBtn) {
                     editBtn.click();
                     isEditing = true;
                     console.log("Clicked Edit button for existing person.");
                     await new Promise(r => setTimeout(r, 800)); // wait for form
+                } else if (nameElement.classList.contains('monocle-AccordionPanel-tab')) {
+                    console.log("Opened Accordion Panel for existing person, assuming edit form is now visible.");
+                    isEditing = true;
+                    await new Promise(r => setTimeout(r, 800)); // wait for form to show inside accordion
                 }
             }
         }
