@@ -220,7 +220,7 @@ async function startSingleIndex() {
 }
 
 async function startBatchIndex() {
-    console.log("Starting AI Vision Index (Multi-page)...");
+    console.log("Starting AI Vision Index (Iterative Batch)...");
     const btn = document.getElementById('gemini-batch-index-btn');
 
     btn.disabled = true;
@@ -235,50 +235,54 @@ async function startBatchIndex() {
         return;
     }
 
-    console.log(`Found ${imageUrls.length} pages to analyze.`);
-    btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing ${imageUrls.length} pages...`;
+    console.log(`Found ${imageUrls.length} pages to analyze iteratively.`);
 
-    // Try to get all indexations from all pages. Since this is complex, we just pass empty or current 
-    // to rely mainly on Gemini's raw extraction. For batch, we'll read existing per-page later.
-    const existingIndexations = await getExistingIndexations();
+    let previousDataContext = null;
 
     try {
-        chrome.runtime.sendMessage({
-            action: "extractDataBatch",
-            imageUrls: imageUrls,
-            existingNames: existingIndexations // We send current page's names for context, though less useful for all pages
-        }, async (response) => {
-            if (response.error) {
-                alert("Error: " + response.error);
-                resetButton(btn, '📑 Batch Vision');
-                return;
-            }
+        for (let i = 0; i < imageUrls.length; i++) {
+            btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing Page ${i + 1}/${imageUrls.length}...`;
 
-            try {
-                const people = Array.isArray(response.data) ? response.data : [response.data];
+            // 1. Navigate to the page
+            await navigateToPage(i + 1);
+            await new Promise(r => setTimeout(r, 1500)); // wait for page load and UI render
 
-                for (let i = 0; i < people.length; i++) {
-                    const person = people[i];
+            // 2. Get existing indexations for the current page
+            const existingIndexations = await getExistingIndexations();
 
-                    // Auto-navigate to the correct page if Gemini returned a page_number
-                    if (person.page_number && person.page_number >= 1 && person.page_number <= imageUrls.length) {
-                        await navigateToPage(person.page_number);
-                        await new Promise(r => setTimeout(r, 1000)); // wait for page change and re-render
+            // 3. Request single extraction, passing previous page data for consistency
+            const response = await new Promise((resolve, reject) => {
+                chrome.runtime.sendMessage({
+                    action: "extractDataSingle",
+                    imageUrl: imageUrls[i],
+                    existingNames: existingIndexations,
+                    previousData: previousDataContext
+                }, (res) => {
+                    if (chrome.runtime.lastError) {
+                        return reject(chrome.runtime.lastError);
                     }
+                    resolve(res);
+                });
+            });
 
-                    // Re-read existing indexations for the NEW current page
-                    const currentPageIndexations = await getExistingIndexations();
-
-                    await applyData(person, currentPageIndexations);
-                    if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
-                }
-                btn.innerHTML = '✅ Done!';
-                setTimeout(() => resetButton(btn, '📑 Batch Vision'), 3000);
-            } catch (e) {
-                alert("Error: " + e.message);
-                resetButton(btn, '📑 Batch Vision');
+            if (response.error) {
+                console.error(`Error on page ${i + 1}:`, response.error);
+                throw new Error(`Page ${i + 1} failed: ${response.error}`);
             }
-        });
+
+            // 4. Apply data
+            const people = Array.isArray(response.data) ? response.data : [response.data];
+            for (let j = 0; j < people.length; j++) {
+                await applyData(people[j], existingIndexations);
+                if (j < people.length - 1) await new Promise(r => setTimeout(r, 1500));
+            }
+
+            // 5. Store this page's result to help with the next page
+            previousDataContext = people;
+        }
+
+        btn.innerHTML = '✅ Done!';
+        setTimeout(() => resetButton(btn, '📑 Batch Vision'), 3000);
     } catch (e) {
         alert("Runtime error: " + e.message);
         resetButton(btn, '📑 Batch Vision');

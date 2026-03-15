@@ -5,10 +5,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         handleExtractionSingle(request, sender.tab.id, sendResponse);
         return true;
     }
-    if (request.action === "extractDataBatch") {
-        handleExtractionBatch(request, sender.tab.id, sendResponse);
-        return true;
-    }
 });
 
 function sendStatus(tabId, status) {
@@ -78,9 +74,20 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             `;
         }
 
+        let previousDataContextStr = "";
+        if (request.previousData && request.previousData.length > 0) {
+            previousDataContextStr = `
+            CONTEXT FROM PREVIOUS PAGE:
+            Here is the data extracted from the PREVIOUS page: ${JSON.stringify(request.previousData)}.
+            Use this to maintain absolute consistency in name spellings, professions, places, and formatting across pages.
+            CRITICAL: ONLY output people that are actually visible or referenced on THIS CURRENT IMAGE. Do NOT blindly copy people from the previous page unless their information explicitly continues or applies to this new page.
+            `;
+        }
+
         const prompt = `You are an expert archivist. Analyze this historical document from the OFPRA archives.
         Identify ALL people that require indexing based on the document (e.g., the main subject, their spouse if mentioned with enough details, etc.).
         ${duplicatesContext}
+        ${previousDataContextStr}
 
         Follow these OFFICIAL INDEXING GUIDELINES strictly:
         - LANGUAGE DETECTION: Identify the source language of the document.
@@ -149,129 +156,6 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
         sendResponse({ data: data });
     } catch (error) {
         console.error("Extraction error:", error);
-        sendResponse({ error: error.name === 'AbortError' ? "Request timed out" : error.message });
-    }
-}
-
-// -----------------------------------------------------
-// BATCH VISION Logic
-// -----------------------------------------------------
-async function handleExtractionBatch(request, tabId, sendResponse) {
-    const imageUrls = request.imageUrls || [];
-    sendStatus(tabId, `Starting BATCH extraction for ${imageUrls.length} image(s)...`);
-    try {
-        const { apiKey, selectedModel } = await chrome.storage.sync.get(['apiKey', 'selectedModel']);
-        const modelToUse = selectedModel || 'gemini-2.5-flash';
-
-        if (!apiKey) {
-            sendStatus(tabId, "Error: Missing API Key");
-            sendResponse({ error: "Missing Gemini API Key. Please configure it in extension options." });
-            return;
-        }
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout for fetching all
-
-        const base64Images = [];
-        for (let i = 0; i < imageUrls.length; i++) {
-            const url = imageUrls[i];
-            sendStatus(tabId, `Fetching high-res image ${i + 1}/${imageUrls.length}...`);
-
-            const imageResponse = await fetch(url, { signal: controller.signal });
-            if (!imageResponse.ok) throw new Error(`Failed to fetch image ${i + 1}: ${imageResponse.statusText}`);
-
-            const imageBlob = await imageResponse.blob();
-            const contentType = imageResponse.headers.get('content-type') || '';
-
-            // Anti-bot (Anubis) Detection
-            if (imageBlob.size < 10000 || contentType.includes('text/html')) {
-                const textContent = await imageBlob.text();
-                if (textContent.toLowerCase().includes('anubis') || textContent.toLowerCase().includes('challenge')) {
-                    throw new Error("Access blocked by anti-bot protection.");
-                }
-            }
-
-            sendStatus(tabId, `Converting image ${i + 1} to Base64...`);
-            const reader = new FileReader();
-            const base64Data = await new Promise((resolve, reject) => {
-                reader.onloadend = () => resolve(reader.result.split(',')[1]);
-                reader.onerror = reject;
-                reader.readAsDataURL(imageBlob);
-            });
-            base64Images.push(base64Data);
-        }
-        clearTimeout(timeoutId);
-        sendStatus(tabId, "All images fetched and converted.");
-
-        // Call Gemini Vision
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
-
-        const prompt = `You are an expert archivist. Analyze this MULTI-PAGE historical document from the OFPRA archives.
-        You have been provided with ${base64Images.length} images representing pages 1 to ${base64Images.length} of the document in order.
-        
-        Identify ALL people that require indexing based on the entire document.
-        
-        Follow these OFFICIAL INDEXING GUIDELINES strictly:
-        - LANGUAGE DETECTION: Identify the source language of the document.
-        - TRANSLATION: If the document is NOT in French, TRANSLATE all extracted data (Places, Nationalities, Professions, etc.) into FRENCH.
-        - NAME FORMATTING: Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Keep original spelling for names but use Latin characters.
-        - DATE OF BIRTH: Format strictly as DD/MM/YYYY.
-        - PLACE OF BIRTH: Format as "City (Country)". Translate the country to French.
-        - GENDER: Use "H" for Man or "F" for Woman.
-        - DOCUMENT DATE: Format as DD/MM/YYYY.
-        
-        CRITICAL MULTI-PAGE REQUIREMENT:
-        Since indexations must be mapped to their specific page, for each person, you MUST identify the 'page_number' (from 1 to ${base64Images.length}) where their core information is principally found. If a person's info spans multiple pages, link them to the first page they appear on.
-
-        Return a JSON ARRAY of objects. Each object represents one person to index.
-        Format: 
-        [
-          {"page_number": 1, "surname_firstname": "SURNAME Firstname", "maiden_name": "...", "birth_date": "...", "birth_place": "...", "nationality": "...", "gender": "...", "document_date": "...", "father_name": "...", "mother_name": "...", "address": "...", "profession": "...", "producer": "...", "language": "...", "comments": "..."}
-        ]
-        
-        If a field is not found, use null.`;
-
-        const parts = [{ text: prompt }];
-        base64Images.forEach(base64 => {
-            parts.push({ inline_data: { mime_type: "image/jpeg", data: base64 } });
-        });
-
-        const payload = {
-            contents: [{ parts: parts }],
-            generationConfig: {
-                responseMimeType: "application/json"
-            }
-        };
-
-        sendStatus(tabId, `Sending batch request to Gemini Vision (${modelToUse})...`);
-        const aiTimeoutId = setTimeout(() => controller.abort(), 120000);
-        const response = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal: controller.signal
-        });
-        clearTimeout(aiTimeoutId);
-
-        const result = await response.json();
-        if (result.error) throw new Error(result.error.message);
-        if (!result.candidates) throw new Error("No candidates returned from Gemini");
-
-        const textResponse = result.candidates[0].content.parts[0].text;
-
-        const jsonMatch = textResponse.match(/\[[\s\S]*\]/);
-        let data = [];
-        if (jsonMatch) {
-            data = JSON.parse(jsonMatch[0]);
-        } else {
-            data = JSON.parse(textResponse);
-        }
-
-        sendStatus(tabId, `Batch extraction complete. Found ${Array.isArray(data) ? data.length : 1} person(s).`);
-
-        sendResponse({ data: data });
-    } catch (error) {
-        console.error("Batch Extraction error:", error);
         sendResponse({ error: error.name === 'AbortError' ? "Request timed out" : error.message });
     }
 }
