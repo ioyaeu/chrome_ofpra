@@ -76,7 +76,7 @@ async function getHighResImageUrls() {
 // Inject buttons
 async function injectButton() {
     const toolbar = await waitForElm('.monocle-Toolbar.monocle-Toolbar--row');
-    if (document.getElementById('gemini-auto-index-btn')) return;
+    if (document.getElementById('gemini-single-index-btn')) return;
 
     // 1. Model Selector Dropdown
     const modelSelect = document.createElement('select');
