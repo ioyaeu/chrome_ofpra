@@ -279,6 +279,9 @@ async function startBatchIndex() {
 
             // 5. Store this page's result to help with the next page
             previousDataContext = people;
+
+            // Wait before navigating to the next page to ensure Monocle's debounced auto-draft doesn't crash on a missing DOM
+            await new Promise(r => setTimeout(r, 2500));
         }
 
         btn.innerHTML = '✅ Done!';
@@ -505,14 +508,18 @@ async function applyData(data, existingNames = []) {
     // 6. Click "Enregistrer" (Save) button to commit the entry as a draft
     // The button likely has title="Enregistrer" or similar
     console.log("Saving entry...");
-    const saveBtn = document.querySelector('button[title="Enregistrer"], button[aria-label="Enregistrer"]');
+    const saveBtn = document.querySelector('button[title="Enregistrer"], button[aria-label="Enregistrer"], button.monocle-Button--primary');
     if (saveBtn) {
-        setTimeout(() => {
-            saveBtn.click();
-            console.log("Save clicked.");
-        }, 8000);
+        // Wait briefly for React/Vue states to update before clicking save
+        await new Promise(r => setTimeout(r, 800));
+        saveBtn.click();
+        console.log("Save clicked.");
+        // Wait for the save request to resolve before letting the script continue
+        await new Promise(r => setTimeout(r, 2000));
     } else {
         console.warn("Save button ('Enregistrer') not found. Entry stays in edit mode.");
+        // Wait to let Monocle's auto-draft debounce handle the changes safely
+        await new Promise(r => setTimeout(r, 2500));
     }
 
     console.log("Processing finished for:", data.surname_firstname);
