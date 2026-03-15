@@ -320,9 +320,14 @@ async function applyData(data, existingNames = []) {
         const inputs = Array.from(document.querySelectorAll(`input[id$="${suffix}"]`));
         const input = inputs[inputs.length - 1];
         if (input) {
-            input.value = value;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
+            // Only overwrite if the field is currently empty
+            if (!input.value || input.value.trim() === '') {
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            } else {
+                console.log(`Field ending in ${suffix} already contains data. Preserving existing value.`);
+            }
         }
     };
 
