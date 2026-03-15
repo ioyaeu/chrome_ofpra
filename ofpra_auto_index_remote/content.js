@@ -23,47 +23,53 @@ function waitForElm(selector) {
     });
 }
 
-// Extract the high-res image URL based on current page and gallery thumbnails
-function getHighResImageUrl() {
+// Extract ALL high-res image URLs from the gallery
+async function getHighResImageUrls() {
     try {
-        // 1. Get current page number
-        const pageInput = document.querySelector('input[title="Page courante"]');
-        if (!pageInput) return null;
-        const currentPage = pageInput.getAttribute('aria-valuenow');
-        if (!currentPage) return null;
-
-        // 2. Find the thumbnail in the gallery that matches this page
-        const galleryItems = Array.from(document.querySelectorAll('.monocle-GalleryItem'));
-        const targetItem = galleryItems.find(item => {
-            const indexSpan = item.querySelector('.monocle-GalleryItem-index');
-            return indexSpan && indexSpan.textContent.trim() === currentPage;
-        });
-
-        if (!targetItem) {
-            console.warn("Could not find gallery item for page " + currentPage);
-            return null;
+        // 1. Ensure the Gallery tab is open so all thumbnails are in the DOM
+        const galleryTab = document.querySelector('li[aria-label="Galerie et recherche"], li[title="Galerie et recherche"]');
+        if (galleryTab) {
+            const isActive = galleryTab.classList.contains('is-active') || galleryTab.getAttribute('aria-selected') === 'true';
+            if (!isActive) {
+                galleryTab.click();
+                await new Promise(r => setTimeout(r, 1000)); // wait for thumbnails to load
+            }
         }
 
-        const thumbImg = targetItem.querySelector('img.monocle-GalleryItem-thumbnail');
-        if (!thumbImg) return null;
-
-        // 3. Get URL from src or data-src (lazy-loaded)
-        let hdUrl = thumbImg.dataset.src || thumbImg.src;
-        if (!hdUrl) return null;
-
-        // 4. Modify parameters for High-Res (HEI=1024, QLT=90)
-        hdUrl = hdUrl.replace(/HEI=\d+/, 'HEI=1024');
-        hdUrl = hdUrl.replace(/QLT=\d+/, 'QLT=90');
-        if (!hdUrl.includes('WIDTH=')) {
-            hdUrl += '&WIDTH=1024';
-        } else {
-            hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
+        // 2. Find all thumbnails
+        const thumbImgs = Array.from(document.querySelectorAll('img.monocle-GalleryItem-thumbnail'));
+        if (thumbImgs.length === 0) {
+            console.warn("Could not find any gallery thumbnails.");
+            return [];
         }
 
-        return hdUrl;
+        const urls = [];
+        for (const img of thumbImgs) {
+            const src = img.dataset.src || img.src;
+            if (!src) continue;
+
+            const urlObj = new URL(src, window.location.origin);
+            const fif = urlObj.searchParams.get('FIF');
+
+            if (fif) {
+                // Known OFPRA path mapping from IpfServer to IIIF
+                const iiifPath = fif
+                    .replace('/home/httpd/ofpra/diffusion/prod/app/webroot/data/files/ofpra.diffusion/images/', 'mnt/disk2/cache/ofpra_diffusion/')
+                    .replace('.jpg', '/FOND.TIF');
+                urls.push(`https://archives.ofpra.gouv.fr/iiif/${iiifPath}/full/max/0/default.jpg`);
+            } else {
+                // Fallback to the old method if the IIIF structure isn't perfectly matched
+                let hdUrl = src.replace(/HEI=\d+/, 'HEI=1024').replace(/QLT=\d+/, 'QLT=90');
+                if (!hdUrl.includes('WIDTH=')) hdUrl += '&WIDTH=1024';
+                else hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
+                urls.push(hdUrl);
+            }
+        }
+
+        return urls;
     } catch (e) {
-        console.error("Error in getHighResImageUrl:", e);
-        return null;
+        console.error("Error in getHighResImageUrls:", e);
+        return [];
     }
 }
 
@@ -116,17 +122,23 @@ async function injectButton() {
 }
 
 async function startAutoIndex() {
-    console.log("Starting AI Vision Index...");
+    console.log("Starting AI Vision Index (Multi-page)...");
     const btn = document.getElementById('gemini-auto-index-btn');
-    const imageUrl = getHighResImageUrl();
 
-    if (!imageUrl) {
-        alert("Could not detect document image URL.");
+    btn.disabled = true;
+    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Loading Pages...';
+
+    // 0. Extract ALL High Res Image URLs from the document
+    const imageUrls = await getHighResImageUrls();
+
+    if (!imageUrls || imageUrls.length === 0) {
+        alert("Could not detect document images. Make sure the gallery is accessible.");
+        resetButton(btn, '✨ AI Vision');
         return;
     }
 
-    btn.disabled = true;
-    btn.innerHTML = '<div class="gemini-loading-spinner"></div> Analyzing...';
+    console.log(`Found ${imageUrls.length} pages to analyze.`);
+    btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing ${imageUrls.length} pages...`;
 
     // 1. Gather existing indexations to send to Gemini to prevent duplicates
     const existingIndexations = await getExistingIndexations();
@@ -135,7 +147,7 @@ async function startAutoIndex() {
     try {
         chrome.runtime.sendMessage({
             action: "extractData",
-            imageUrl: imageUrl,
+            imageUrls: imageUrls, // Array of URLs
             existingNames: existingIndexations // Send to background script
         }, async (response) => {
             if (response.error) {

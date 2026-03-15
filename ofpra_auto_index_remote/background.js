@@ -15,8 +15,8 @@ function sendStatus(tabId, status) {
 }
 
 async function handleExtraction(request, tabId, sendResponse) {
-    const imageUrl = request.imageUrl;
-    sendStatus(tabId, "Starting extraction for: " + imageUrl);
+    const imageUrls = request.imageUrls || (request.imageUrl ? [request.imageUrl] : []); // Fallback just in case
+    sendStatus(tabId, `Starting extraction for ${imageUrls.length} image(s)...`);
     try {
         const { apiKey, selectedModel } = await chrome.storage.sync.get(['apiKey', 'selectedModel']);
         const modelToUse = selectedModel || 'gemini-2.5-flash';
@@ -27,40 +27,42 @@ async function handleExtraction(request, tabId, sendResponse) {
             return;
         }
 
-        // 1. Fetch the image from IIIF URL with timeout
-        sendStatus(tabId, "Fetching high-res image...");
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout
+        const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout for fetching all
 
-        const imageResponse = await fetch(imageUrl, { signal: controller.signal });
-        clearTimeout(timeoutId);
+        const base64Images = [];
+        for (let i = 0; i < imageUrls.length; i++) {
+            const url = imageUrls[i];
+            sendStatus(tabId, `Fetching high-res image ${i + 1}/${imageUrls.length}...`);
 
-        if (!imageResponse.ok) throw new Error(`Failed to fetch image: ${imageResponse.statusText}`);
+            const imageResponse = await fetch(url, { signal: controller.signal });
+            if (!imageResponse.ok) throw new Error(`Failed to fetch image ${i + 1}: ${imageResponse.statusText}`);
 
-        const imageBlob = await imageResponse.blob();
-        const contentType = imageResponse.headers.get('content-type') || '';
-        sendStatus(tabId, `Image size: ${(imageBlob.size / 1024).toFixed(1)} KB, Type: ${contentType}`);
+            const imageBlob = await imageResponse.blob();
+            const contentType = imageResponse.headers.get('content-type') || '';
 
-        // 2. Anti-bot (Anubis) Detection
-        if (contentType.includes('text/html') || imageBlob.size < 10000) {
-            const textContent = await imageBlob.text();
-            if (textContent.toLowerCase().includes('anubis') ||
-                textContent.toLowerCase().includes('challenge') ||
-                textContent.toLowerCase().includes('within.website')) {
-                sendStatus(tabId, "⚠️ Blocked by anti-bot protection (Anubis). Please reload the page or interact with the viewer to prove you are human.");
-                throw new Error("Access blocked by anti-bot protection. Please solve the challenge in the browser.");
+            // Anti-bot (Anubis) Detection
+            if (contentType.includes('text/html') || imageBlob.size < 10000) {
+                const textContent = await imageBlob.text();
+                if (textContent.toLowerCase().includes('anubis') ||
+                    textContent.toLowerCase().includes('challenge') ||
+                    textContent.toLowerCase().includes('within.website')) {
+                    sendStatus(tabId, "⚠️ Blocked by anti-bot protection (Anubis). Please reload the page or interact with the viewer to prove you are human.");
+                    throw new Error("Access blocked by anti-bot protection. Please solve the challenge in the browser.");
+                }
             }
-        }
 
-        // 2. Convert to Base64
-        sendStatus(tabId, "Converting image to Base64...");
-        const reader = new FileReader();
-        const base64Data = await new Promise((resolve, reject) => {
-            reader.onloadend = () => resolve(reader.result.split(',')[1]);
-            reader.onerror = reject;
-            reader.readAsDataURL(imageBlob);
-        });
-        sendStatus(tabId, "Conversion complete.");
+            sendStatus(tabId, `Converting image ${i + 1} to Base64...`);
+            const reader = new FileReader();
+            const base64Data = await new Promise((resolve, reject) => {
+                reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(imageBlob);
+            });
+            base64Images.push(base64Data);
+        }
+        clearTimeout(timeoutId);
+        sendStatus(tabId, "All images fetched and converted.");
 
         // 3. Call Gemini Vision
         const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
@@ -105,13 +107,13 @@ async function handleExtraction(request, tabId, sendResponse) {
         
         If a field is not found, use null. If only one person is present, return an array with one object.`;
 
+        const parts = [{ text: prompt }];
+        base64Images.forEach(base64 => {
+            parts.push({ inline_data: { mime_type: "image/jpeg", data: base64 } });
+        });
+
         const payload = {
-            contents: [{
-                parts: [
-                    { text: prompt },
-                    { inline_data: { mime_type: "image/jpeg", data: base64Data } }
-                ]
-            }],
+            contents: [{ parts: parts }],
             generationConfig: {
                 responseMimeType: "application/json"
             }
