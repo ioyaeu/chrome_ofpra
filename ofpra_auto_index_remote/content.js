@@ -203,7 +203,8 @@ async function startSingleIndex() {
             try {
                 const people = Array.isArray(response.data) ? response.data : [response.data];
                 for (let i = 0; i < people.length; i++) {
-                    await applyData(people[i], existingIndexations);
+                    // For single mode, always treat as "first" for the 8s delay safety
+                    await applyData(people[i], existingIndexations, true);
                     if (i < people.length - 1) await new Promise(r => setTimeout(r, 2000));
                 }
                 btn.innerHTML = '✅ Done!';
@@ -273,7 +274,9 @@ async function startBatchIndex() {
             // 4. Apply data
             const people = Array.isArray(response.data) ? response.data : [response.data];
             for (let j = 0; j < people.length; j++) {
-                await applyData(people[j], existingIndexations);
+                // First IMAGE gets the 8s delay, subsequent ones get the normal delay
+                const useLongDelay = (i === 0);
+                await applyData(people[j], existingIndexations, useLongDelay);
                 if (j < people.length - 1) await new Promise(r => setTimeout(r, 1500));
             }
 
@@ -373,8 +376,8 @@ async function getExistingIndexations() {
     return existingNames;
 }
 
-async function applyData(data, existingNames = []) {
-    console.log("Applying data for:", data.surname_firstname);
+async function applyData(data, existingNames = [], useLongDelay = false) {
+    console.log(`Applying data for: ${data.surname_firstname} (Long Delay: ${useLongDelay})`);
 
     // 1. Open Indexation Tab ONLY if not already active
     const indexTab = document.querySelector('li[aria-label="Indexation"], li[title="Indexation"]');
@@ -505,11 +508,22 @@ async function applyData(data, existingNames = []) {
     fill("-commentaires", data.comments);
     if (data.gender) fill("-sexe", data.gender);
 
-    // 6. Wait for Monocle's native auto-draft to save the changes
-    // We no longer click "Enregistrer" manually because it creates a race condition
-    // and a double-save with Monocle's internal state system, leading to 500 errors.
-    console.log("Waiting for auto-draft to synchronize...");
-    await new Promise(r => setTimeout(r, 2500));
+    // 6. Restore manual "Enregistrer" (Save) button click
+    // First image of a batch (or single mode) waits 8s as requested.
+    const saveDelay = useLongDelay ? 8000 : 2500;
+    console.log(`Waiting ${saveDelay}ms for stability/auto-draft before clicking Save...`);
+    await new Promise(r => setTimeout(r, saveDelay));
+
+    const saveBtn = document.querySelector('button[title="Enregistrer"], button[aria-label="Enregistrer"], button.monocle-Button--primary');
+    if (saveBtn) {
+        saveBtn.click();
+        console.log("Manual 'Enregistrer' clicked.");
+        // Buffer to allow the request to finish before moving on
+        await new Promise(r => setTimeout(r, 2000));
+    } else {
+        console.warn("Save button ('Enregistrer') not found. Relying on auto-draft.");
+        await new Promise(r => setTimeout(r, 1000));
+    }
 
     console.log("Processing finished for:", data.surname_firstname);
 }
