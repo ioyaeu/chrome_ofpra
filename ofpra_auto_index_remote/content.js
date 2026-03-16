@@ -184,8 +184,16 @@ async function startSearchResultsBatchOpen() {
         }
     }
 
-    // 2. Find all document links
-    const links = Array.from(document.querySelectorAll('a.arc_img_visu, a.arc_img_visu_noicone, a.arc_img_visu_indexe'));
+    // 2. Find all document links and filter by unique URL to avoid double opening 
+    // (e.g. if there is an icon and a text link pointing to the same document)
+    const allLinks = Array.from(document.querySelectorAll('a.arc_img_visu, a.arc_img_visu_noicone, a.arc_img_visu_indexe'));
+    const uniqueLinksMap = new Map();
+    allLinks.forEach(link => {
+        if (link.href && !uniqueLinksMap.has(link.href)) {
+            uniqueLinksMap.set(link.href, link);
+        }
+    });
+    const links = Array.from(uniqueLinksMap.values());
 
     if (links.length === 0) {
         alert("Aucun document trouvé sur cette page.");
