@@ -132,6 +132,92 @@ async function injectButton() {
     toolbar.appendChild(btnBatch);
 }
 
+/**
+ * SEARCH RESULTS PAGE LOGIC
+ */
+
+async function injectSearchResultsBatchButton() {
+    // Only run if on a search results page
+    if (!location.href.includes('/archive/resultats/')) return;
+    if (document.getElementById('gemini-search-batch-btn')) return;
+
+    console.log("Detecting search results page, injecting batch opener...");
+
+    // Find a good anchor point. The 'barre_outils' or 'lineaire' header
+    const anchor = await waitForElm('.arc_barre_recherche, .arc_titre_liste');
+    if (!anchor) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'gemini-search-batch-btn';
+    btn.className = 'gemini-auto-index-btn'; // Reusing style
+    btn.innerHTML = '⚡ Ouvrir 25 documents';
+    btn.title = 'Ouvrir les 25 documents de cette page séquentiellement';
+    btn.style.marginLeft = '20px';
+    btn.style.padding = '8px 15px';
+    btn.style.backgroundColor = '#6200ee';
+    btn.style.color = 'white';
+    btn.style.borderRadius = '20px';
+    btn.style.border = 'none';
+    btn.style.cursor = 'pointer';
+    btn.style.fontWeight = 'bold';
+    btn.style.boxShadow = '0 2px 5px rgba(0,0,0,0.2)';
+
+    btn.onclick = startSearchResultsBatchOpen;
+
+    anchor.appendChild(btn);
+}
+
+async function startSearchResultsBatchOpen() {
+    const btn = document.getElementById('gemini-search-batch-btn');
+
+    // 1. Verify pagination is 25
+    // Looking for a link like a#pagination_25. If it exists as a link, we ARE NOT at 25.
+    // If we are at 25, the element typically becomes a span or flat text.
+    const pag25Link = document.querySelector('a#pagination_25');
+    if (pag25Link) {
+        if (confirm("La pagination n'est pas réglée sur 25. Cliquer sur OK pour passer à 25 documents par page avant de continuer.")) {
+            pag25Link.click();
+            return;
+        }
+    }
+
+    // 2. Find all document links
+    const links = Array.from(document.querySelectorAll('a.arc_img_visu, a.arc_img_visu_noicone, a.arc_img_visu_indexe'));
+
+    if (links.length === 0) {
+        alert("Aucun document trouvé sur cette page.");
+        return;
+    }
+
+    console.log(`Starting to open ${links.length} documents...`);
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+
+    for (let i = 0; i < links.length; i++) {
+        const link = links[i];
+        const progress = Math.round(((i + 1) / links.length) * 100);
+        btn.innerHTML = `⏳ Ouverture ${i + 1}/${links.length} (${progress}%)`;
+
+        // Highlight the row currently being opened
+        const row = link.closest('div.arc_resultat, tr');
+        if (row) row.style.backgroundColor = 'rgba(98, 0, 238, 0.1)';
+
+        window.open(link.href, '_blank');
+
+        // Wait 500ms as requested
+        await new Promise(r => setTimeout(r, 500));
+    }
+
+    btn.innerHTML = '✅ Ouverture terminée';
+    btn.style.backgroundColor = '#4caf50';
+    setTimeout(() => {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.innerHTML = '⚡ Ouvrir 25 documents';
+        btn.style.backgroundColor = '#6200ee';
+    }, 5000);
+}
+
 // Extract the high-res image URL based on current page and gallery thumbnails
 function getHighResImageUrl() {
     try {
@@ -530,13 +616,22 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
 
 // Initial injection
 injectButton();
+injectSearchResultsBatchButton();
 
-// Re-inject on navigation (since it's a SPA)
+// Re-inject on navigation (since it's a SPA or has AJAX updates)
 let lastUrl = location.href;
 new MutationObserver(() => {
     const url = location.href;
     if (url !== lastUrl) {
         lastUrl = url;
         injectButton();
+        injectSearchResultsBatchButton();
     }
-}).observe(document, { subtree: true, childList: true });
+    // Also check periodically for button presence if the DOM was swapped without URL change
+    if (location.href.includes('/ark:/') && !document.getElementById('gemini-single-index-btn')) {
+        injectButton();
+    }
+    if (location.href.includes('/archive/resultats/') && !document.getElementById('gemini-search-batch-btn')) {
+        injectSearchResultsBatchButton();
+    }
+}).observe(document.body, { subtree: true, childList: true });
