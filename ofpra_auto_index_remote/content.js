@@ -137,15 +137,18 @@ async function injectButton() {
  */
 
 async function injectSearchResultsBatchButton() {
-    // Only run if on a search results page
-    if (!location.href.includes('/archive/resultats/')) return;
+    // Only run if on a search results page (simple or advanced)
+    if (!location.href.includes('/resultats/') && !location.href.includes('RECH_S=')) return;
     if (document.getElementById('gemini-search-batch-btn')) return;
 
     console.log("Detecting search results page, injecting batch opener...");
 
-    // Find a good anchor point. The 'barre_outils' or 'lineaire' header
-    const anchor = await waitForElm('.arc_barre_recherche, .arc_titre_liste');
-    if (!anchor) return;
+    // Find a good anchor point. The 'barre_outils', 'lineaire' header, or general content heading
+    const anchor = await waitForElm('.arc_barre_recherche, .arc_titre_liste, h1, .arc_resultats_header');
+    if (!anchor) {
+        console.warn("Could not find anchor for search batch button.");
+        return;
+    }
 
     const btn = document.createElement('button');
     btn.id = 'gemini-search-batch-btn';
@@ -631,7 +634,9 @@ new MutationObserver(() => {
     if (location.href.includes('/ark:/') && !document.getElementById('gemini-single-index-btn')) {
         injectButton();
     }
-    if (location.href.includes('/archive/resultats/') && !document.getElementById('gemini-search-batch-btn')) {
-        injectSearchResultsBatchButton();
+    if (location.href.includes('/archive/resultats/') || location.href.includes('RECH_S=')) {
+        if (!document.getElementById('gemini-search-batch-btn')) {
+            injectSearchResultsBatchButton();
+        }
     }
-}).observe(document.body, { subtree: true, childList: true });
+}).observe(document, { subtree: true, childList: true });
