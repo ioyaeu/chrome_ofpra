@@ -459,19 +459,15 @@ async function getExistingIndexations() {
     const nodesToCheck = [...nameElements, ...lists];
 
     nodesToCheck.forEach(el => {
-        // Clone element to carefully extract text without index spans
         const clone = el.cloneNode(true);
         const spansToIgnore = clone.querySelectorAll('.monocle-AnnotationsAccordion-tabIndex');
         spansToIgnore.forEach(s => s.remove());
 
         let text = clone.textContent.trim();
-
-        // Sometimes the text has extra line breaks, normalize it
+        // Normalize names: remove extra spaces, line breaks, and convert to uppercase for robust comparison
         text = text.replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
 
-        // Heuristic: If it looks like a SURNAME Firstname and is not a UI label
         if (text && text.length > 2 && text.toUpperCase() !== text && text !== "Indexation nominative") {
-            // Keep unique
             if (!existingNames.includes(text)) {
                 existingNames.push(text);
             }
@@ -479,6 +475,11 @@ async function getExistingIndexations() {
     });
 
     return existingNames;
+}
+
+function normalizeName(name) {
+    if (!name) return "";
+    return name.trim().replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').toLowerCase();
 }
 
 async function applyData(data, existingNames = [], useLongDelay = false) {
@@ -512,29 +513,34 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
 
     // 3. Determine if we are Editing or Adding
     let isEditing = false;
+    let targetContainer = document; // Default to document for scope
+    const normalizedTargetName = normalizeName(data.surname_firstname);
 
-    if (existingNames.includes(data.surname_firstname)) {
-        console.log(`Person "${data.surname_firstname}" already exists. Opening its form.`);
+    // Close all open expanded accordions first to avoid confusion/leaks
+    const openTabs = document.querySelectorAll('.monocle-AccordionPanel.is-expanded .monocle-AccordionPanel-tab');
+    for (const tab of openTabs) {
+        tab.click();
+        await new Promise(r => setTimeout(r, 300));
+    }
 
-        // Find the element for this specific person to expand the form
-        const allElements = [...document.querySelectorAll('.monocle-TreeNode-label, .monocle-AccordionPanel-tab, .monocle-IndexationList-item-title')];
-        const nameElement = allElements.find(el => {
-            const clone = el.cloneNode(true);
-            const spansToIgnore = clone.querySelectorAll('.monocle-AnnotationsAccordion-tabIndex');
-            spansToIgnore.forEach(s => s.remove());
-            const textContent = clone.textContent.trim().replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
-            return textContent === data.surname_firstname;
-        });
+    // Check if the person exists in the list
+    const allElements = [...document.querySelectorAll('.monocle-TreeNode-label, .monocle-AccordionPanel-tab, .monocle-IndexationList-item-title')];
+    const nameElement = allElements.find(el => {
+        const clone = el.cloneNode(true);
+        const spansToIgnore = clone.querySelectorAll('.monocle-AnnotationsAccordion-tabIndex');
+        spansToIgnore.forEach(s => s.remove());
+        return normalizeName(clone.textContent) === normalizedTargetName;
+    });
 
-        if (nameElement) {
-            // Simply clicking the name element/accordion tab makes the form available for editing
-            nameElement.click();
-            isEditing = true;
-            console.log("Accordion expanded for existing person.");
-            await new Promise(r => setTimeout(r, 800)); // wait for form to be visible/editable
-        } else {
-            console.warn(`Could not find UI element for "${data.surname_firstname}". Fallback to Add new.`);
-        }
+    if (nameElement) {
+        console.log(`Person "${data.surname_firstname}" found. Opening its form.`);
+        nameElement.click();
+        isEditing = true;
+        console.log("Accordion expanded for existing person.");
+        await new Promise(r => setTimeout(r, 800)); // wait for form to be visible/editable
+
+        // Find the specific container for this person's form to avoid leaks
+        targetContainer = nameElement.closest('.monocle-AccordionPanel, .monocle-TreeNode, .monocle-IndexationListItem') || document;
     }
 
     if (!isEditing) {
@@ -563,6 +569,11 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
         if (nominativeBtn) {
             console.log("Clicking 'Indexation nominative'");
             nominativeBtn.click();
+            await new Promise(r => setTimeout(r, 1000));
+
+            // After adding, find the newly created (and expanded) container
+            const expandedPanels = [...document.querySelectorAll('.monocle-AccordionPanel.is-expanded')];
+            targetContainer = expandedPanels[expandedPanels.length - 1] || document;
         } else {
             console.warn("Submenu item 'Indexation nominative' not found.");
         }
@@ -571,10 +582,23 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
     // 5. Wait for form and fill
     const fill = (suffix, value) => {
         if (!value) return;
-        const inputs = Array.from(document.querySelectorAll(`input[id$="${suffix}"]`));
-        const input = inputs[inputs.length - 1];
+        // CRITICAL: Scope the search to the targetContainer to avoid filling the wrong form!
+        const inputs = Array.from(targetContainer.querySelectorAll(`input[id$="${suffix}"]`));
+        if (inputs.length === 0) {
+            // Fallback for fields that might be slightly outside the usual container
+            const globalInputs = Array.from(document.querySelectorAll(`input[id$="${suffix}"]`));
+            const input = globalInputs[globalInputs.length - 1];
+            if (input && (!input.value || input.value.trim() === '')) {
+                console.log(`Scoped input for ${suffix} not found, using last global input.`);
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            return;
+        }
+
+        const input = inputs[inputs.length - 1]; // Take the last one in this scope
         if (input) {
-            // Only overwrite if the field is currently empty
             if (!input.value || input.value.trim() === '') {
                 input.value = value;
                 input.dispatchEvent(new Event('input', { bubbles: true }));
