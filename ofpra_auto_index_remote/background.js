@@ -101,6 +101,7 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             * Feminine Surnames: French administration often standardized women's surnames to the masculine root. Convert '-ova'/'-eva' to '-off'/'-eff' (Ivanova -> IVANOFF) and '-ina' to '-ine' (Karenina -> KARENINE).
             * Vowels: 'u'(у) -> 'ou', 'yu'(ю) -> 'iou', 'yo'(ё) -> 'io', 'ya'(я) -> 'ia', 'y'(ы) -> 'y', 'й' -> 'ï' or 'y'.
             * Consonants: 'zh'(ж) -> 'j', 'sh'(ш) -> 'ch', 'ch'(ч) -> 'tch', 'shch'(щ) -> 'chtch', 'kh'(х) -> 'kh', 'ts'(ц) -> 'tz' or 'ts', 'g'(г) -> 'g'/'gu' (never 'h').
+            * Double Consonants: 's'(с) between two vowels MUST become 'ss' to preserve the unvoiced sound in French (Vasiliev -> VASSILIEV, Borisov -> BORISSOFF).
             * Endings: Add 'e' to consonant endings where typical in French (Gudkin -> GOUDKINE, Pushkin -> POUCHKINE).
         - TRANSLATION: If the document is NOT in French, TRANSLATE all extracted data (Places, Nationalities, Professions, etc.) into FRENCH for the indexing fields.
         - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use the French transliteration rules above for non-Latin alphabets.
