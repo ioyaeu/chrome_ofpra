@@ -303,6 +303,40 @@ function getHighResImageUrl() {
     }
 }
 
+// Extract ALL high-res image URLs from the document gallery
+function getHighResImageUrls() {
+    try {
+        const galleryItems = Array.from(document.querySelectorAll('.monocle-GalleryItem'));
+        const urls = [];
+        for (const item of galleryItems) {
+            const thumbImg = item.querySelector('img.monocle-GalleryItem-thumbnail');
+            if (!thumbImg) continue;
+
+            let hdUrl = thumbImg.dataset.src || thumbImg.src;
+            if (!hdUrl) continue;
+
+            const urlObj = new URL(hdUrl, window.location.origin);
+            const fif = urlObj.searchParams.get('FIF');
+            if (fif) {
+                const iiifPath = fif
+                    .replace('/home/httpd/ofpra/diffusion/prod/app/webroot/data/files/ofpra.diffusion/images/', 'mnt/disk2/cache/ofpra_diffusion/')
+                    .replace('.jpg', '/FOND.TIF');
+                urls.push(`https://archives.ofpra.gouv.fr/iiif/${iiifPath}/full/max/0/default.jpg`);
+                continue;
+            }
+
+            hdUrl = hdUrl.replace(/HEI=\d+/, 'HEI=1024').replace(/QLT=\d+/, 'QLT=90');
+            if (!hdUrl.includes('WIDTH=')) hdUrl += '&WIDTH=1024';
+            else hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
+            urls.push(hdUrl);
+        }
+        return urls;
+    } catch (e) {
+        console.error("Error in getHighResImageUrls:", e);
+        return [];
+    }
+}
+
 async function startSingleIndex() {
     console.log("Starting AI Single Vision Index...");
     const btn = document.getElementById('gemini-single-index-btn');
@@ -729,12 +763,11 @@ async function saveGroundTruthForTraining() {
     btn.innerHTML = '⏳ Saving...';
 
     try {
-        // 1. Get the High-Res Image URL
-        const hdUrls = await getHighResImageUrls();
-        if (!hdUrls || hdUrls.length === 0) {
+        // 1. Get the High-Res Image URL for the current page
+        const currentImageUrl = getHighResImageUrl();
+        if (!currentImageUrl) {
             throw new Error("Could not detect the HD Image URL for this page.");
         }
-        const currentImageUrl = hdUrls[0]; // Assuming single vision context for training capture
 
         // 2. Scrape all open/visible person forms on the page
         const forms = document.querySelectorAll('.monocle-AccordionPanel.is-expanded, .monocle-IndexationList-item');
