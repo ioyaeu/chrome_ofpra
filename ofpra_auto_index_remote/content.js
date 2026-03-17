@@ -502,11 +502,12 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
     }
 
     // 2. Check for "Indexer ce document" button (initial activation of session)
-    const activateBtn = document.querySelector('button[title="Indexer ce document"]');
+    // We look for title or aria-label containing "Indexer ce document" or the ABC+ icon
+    const activateBtn = document.querySelector('button[title*="Indexer ce document"], button[aria-label*="Indexer ce document"], .icon-annotation_abc_add');
     if (activateBtn) {
-        console.log("Activating indexation session");
+        console.log("Activating indexation session (Global Toggle)");
         activateBtn.click();
-        await new Promise(r => setTimeout(r, 800));
+        await new Promise(r => setTimeout(r, 1200)); // slightly longer wait for transition
     }
 
     // 3. Determine if we are Editing or Adding
@@ -539,8 +540,18 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
     if (!isEditing) {
         // Fallback to strict "Add" logic if they don't exist or we couldn't click edit
         console.log("Clicking 'Ajouter' button");
-        const addBtn = await waitForElm('button[title="Ajouter"]');
-        if (addBtn) addBtn.click();
+        let addBtn = document.querySelector('button[title*="Ajouter"], button[aria-label*="Ajouter"], .icon-add_circle_outline');
+        if (!addBtn) {
+            // Very broad fallback if icons are used without clear attributes
+            const allBtns = [...document.querySelectorAll('button.monocle-Button')];
+            addBtn = allBtns.find(b => b.textContent.trim().toLowerCase() === 'ajouter');
+        }
+
+        if (addBtn) {
+            addBtn.click();
+        } else {
+            console.error("Could not find 'Ajouter' button.");
+        }
 
         // 4. Wait for and click "Indexation nominative" in the submenu
         console.log("Waiting for 'Indexation nominative' submenu item...");

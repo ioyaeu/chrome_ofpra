@@ -9,7 +9,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 function sendStatus(tabId, status) {
     if (tabId) {
-        chrome.tabs.sendMessage(tabId, { action: "extractionStatus", status: status });
+        // Use a callback to catch lastError in case the tab was closed or port broke
+        chrome.tabs.sendMessage(tabId, { action: "extractionStatus", status: status }, () => {
+            if (chrome.runtime.lastError) {
+                // Silently ignore: tab might be reloaded or closed
+            }
+        });
     }
     console.log("Status:", status);
 }
