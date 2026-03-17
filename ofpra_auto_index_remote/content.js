@@ -769,20 +769,21 @@ async function saveGroundTruthForTraining() {
             throw new Error("Could not detect the HD Image URL for this page.");
         }
 
-        // 2. Scrape all open/visible person forms on the page
-        const forms = document.querySelectorAll('.monocle-AccordionPanel.is-expanded, .monocle-IndexationList-item');
-        const groundTruthData = [];
-
-        if (forms.length === 0) {
-            alert("No expanded forms found. Please open an indexation accordion to save its data.");
-            btn.innerHTML = '❌ No forms open';
-            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
-            return;
+        // 2. Open Indexation Tab if not active
+        const indexTab = document.querySelector('li[aria-label="Indexation"], li[title="Indexation"]');
+        if (indexTab) {
+            const isActive = indexTab.classList.contains('is-active') || indexTab.getAttribute('aria-selected') === 'true';
+            if (!isActive) {
+                indexTab.click();
+                await new Promise(r => setTimeout(r, 700)); // wait for tab to render
+            }
         }
 
-        forms.forEach(container => {
+        // 3. Find and scrape all personal records
+        const groundTruthData = [];
+        const scrapeContainer = (container) => {
             const getValue = (suffix) => {
-                // Focus strictly on visible inputs
+                // Focus strictly on visible inputs or fallback to first found
                 const inputs = Array.from(container.querySelectorAll(`input[id$="${suffix}"]`));
                 const input = inputs.find(inp => inp.offsetParent !== null) || inputs[0];
                 return input ? input.value.trim() : "";
@@ -808,11 +809,38 @@ async function saveGroundTruthForTraining() {
                 comments: getValue("-commentaires")
             };
 
-            // Only push if it has at least a name
             if (personData.surname_firstname) {
                 groundTruthData.push(personData);
             }
-        });
+        };
+
+        const accordionPanels = Array.from(document.querySelectorAll('.monocle-AccordionPanel'));
+        if (accordionPanels.length > 0) {
+            for (const panel of accordionPanels) {
+                if (!panel.classList.contains('is-expanded')) {
+                    const tab = panel.querySelector('.monocle-AccordionPanel-tab');
+                    if (tab) {
+                        tab.click();
+                        await new Promise(r => setTimeout(r, 500)); // Wait for animation & fields to appear
+                    }
+                }
+                scrapeContainer(panel);
+            }
+        } else {
+            const listItems = document.querySelectorAll('.monocle-IndexationList-item');
+            if (listItems.length > 0) {
+                listItems.forEach(item => scrapeContainer(item));
+            } else {
+                scrapeContainer(document);
+            }
+        }
+
+        if (groundTruthData.length === 0) {
+            alert("Aucune donnée d'indexation trouvée. Assurez-vous d'avoir rempli au moins le Nom/Prénom.");
+            btn.innerHTML = '❌ Aucun formulaire';
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+            return;
+        }
 
         // --- NEW: Fetch and encode image to Base64 ---
         console.log("Fetching image for Ground Truth encoding...");
