@@ -291,6 +291,11 @@ async function startSingleIndex() {
             imageUrl: imageUrl,
             existingNames: existingIndexations
         }, async (response) => {
+            if (!response) {
+                alert("Error: No response from background script. Port might be closed.");
+                resetButton(btn, '📄 Single Vision');
+                return;
+            }
             if (response.error) {
                 alert("Error: " + response.error);
                 resetButton(btn, '📄 Single Vision');
@@ -359,13 +364,16 @@ async function startBatchIndex() {
                     if (chrome.runtime.lastError) {
                         return reject(chrome.runtime.lastError);
                     }
+                    if (!res) {
+                        return reject(new Error("No response from background script."));
+                    }
                     resolve(res);
                 });
             });
 
-            if (response.error) {
-                console.error(`Error on page ${i + 1}:`, response.error);
-                throw new Error(`Page ${i + 1} failed: ${response.error}`);
+            if (!response || response.error) {
+                console.error(`Error on page ${i + 1}:`, response?.error || "Direct response missing");
+                throw new Error(`Page ${i + 1} failed: ${response?.error || "No response"}`);
             }
 
             // 4. Apply data
@@ -505,10 +513,9 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
     let isEditing = false;
 
     if (existingNames.includes(data.surname_firstname)) {
-        console.log(`Person "${data.surname_firstname}" already exists. Entering EDIT mode.`);
+        console.log(`Person "${data.surname_firstname}" already exists. Opening its form.`);
 
-        // Find the edit button for this specific person
-        // Search the DOM for the text, then find the closest edit button (often a pencil icon)
+        // Find the element for this specific person to expand the form
         const allElements = [...document.querySelectorAll('.monocle-TreeNode-label, .monocle-AccordionPanel-tab, .monocle-IndexationList-item-title')];
         const nameElement = allElements.find(el => {
             const clone = el.cloneNode(true);
@@ -519,32 +526,13 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
         });
 
         if (nameElement) {
-            // Si c'est un accordion tab, on clique d'abord dessus pour l'ouvrir
-            if (nameElement.classList.contains('monocle-AccordionPanel-tab')) {
-                nameElement.click();
-                await new Promise(r => setTimeout(r, 500)); // wait for accordion to expand
-            }
-
-            // Find the closest row/container and then the edit button
-            const container = nameElement.closest('.monocle-TreeNode, tr, li, .monocle-IndexationListItem, .monocle-AccordionPanel');
-            if (container) {
-                // In some UIs clicking the accordion tab IS the edit trigger. We check for a specific edit button just in case.
-                const editBtn = container.querySelector('button[title*="Modifier"], button[aria-label*="Modifier"], .icon-pencil');
-                if (editBtn) {
-                    editBtn.click();
-                    isEditing = true;
-                    console.log("Clicked Edit button for existing person.");
-                    await new Promise(r => setTimeout(r, 800)); // wait for form
-                } else if (nameElement.classList.contains('monocle-AccordionPanel-tab')) {
-                    console.log("Opened Accordion Panel for existing person, assuming edit form is now visible.");
-                    isEditing = true;
-                    await new Promise(r => setTimeout(r, 800)); // wait for form to show inside accordion
-                }
-            }
-        }
-
-        if (!isEditing) {
-            console.warn(`Could not find Edit button for "${data.surname_firstname}". Fallback to Add new.`);
+            // Simply clicking the name element/accordion tab makes the form available for editing
+            nameElement.click();
+            isEditing = true;
+            console.log("Accordion expanded for existing person.");
+            await new Promise(r => setTimeout(r, 800)); // wait for form to be visible/editable
+        } else {
+            console.warn(`Could not find UI element for "${data.surname_firstname}". Fallback to Add new.`);
         }
     }
 

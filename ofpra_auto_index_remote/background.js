@@ -155,7 +155,8 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
 
         sendResponse({ data: data });
     } catch (error) {
-        console.error("Extraction error:", error);
-        sendResponse({ error: error.name === 'AbortError' ? "Request timed out" : error.message });
+        console.error("Full Extraction Error:", error);
+        sendStatus(tabId, "Error: " + error.message);
+        sendResponse({ error: error.name === 'AbortError' ? "Request timed out" : error.message || "Unknown error during extraction" });
     }
 }
