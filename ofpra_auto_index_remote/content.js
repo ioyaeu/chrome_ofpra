@@ -779,14 +779,25 @@ async function saveGroundTruthForTraining() {
             }
         }
 
+        // 2.5 Force Edit Mode (Indexer ce document) if inputs aren't present
+        let testInputs = document.querySelectorAll('input[id$="-nomprenom"]');
+        if (testInputs.length === 0) {
+            const activateBtn = document.querySelector('button[title*="Indexer ce document"], button[aria-label*="Indexer ce document"], .icon-annotation_abc_add');
+            if (activateBtn) {
+                console.log("Activating Edit Mode for scraping...");
+                activateBtn.click();
+                await new Promise(r => setTimeout(r, 1500)); // wait for forms to inject into DOM
+            }
+        }
+
         // 3. Find and scrape all personal records
         const groundTruthData = [];
         const scrapeContainer = (container) => {
             const getValue = (suffix) => {
-                // Focus strictly on visible inputs or fallback to first found
+                // Focus on ANY input, even hidden ones (collapsed accordions)
                 const inputs = Array.from(container.querySelectorAll(`input[id$="${suffix}"]`));
-                const input = inputs.find(inp => inp.offsetParent !== null) || inputs[0];
-                return input ? input.value.trim() : "";
+                // We don't check offsetParent anymore because collapsed fields are display:none but hold valid data!
+                return inputs.length > 0 ? inputs[0].value.trim() : "";
             };
 
             const personData = {
@@ -814,19 +825,15 @@ async function saveGroundTruthForTraining() {
             }
         };
 
+        // Try Accordion Panels first (Edit Mode)
         const accordionPanels = Array.from(document.querySelectorAll('.monocle-AccordionPanel'));
         if (accordionPanels.length > 0) {
+            // We no longer need to physically click/expand them if we don't check visibility!
             for (const panel of accordionPanels) {
-                if (!panel.classList.contains('is-expanded')) {
-                    const tab = panel.querySelector('.monocle-AccordionPanel-tab');
-                    if (tab) {
-                        tab.click();
-                        await new Promise(r => setTimeout(r, 500)); // Wait for animation & fields to appear
-                    }
-                }
                 scrapeContainer(panel);
             }
         } else {
+            // Fallback for Read Only lists or flat structures
             const listItems = document.querySelectorAll('.monocle-IndexationList-item');
             if (listItems.length > 0) {
                 listItems.forEach(item => scrapeContainer(item));
