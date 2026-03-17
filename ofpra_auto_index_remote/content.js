@@ -479,7 +479,10 @@ async function getExistingIndexations() {
 
 function normalizeName(name) {
     if (!name) return "";
-    return name.trim().replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').toLowerCase();
+    let normalized = name.trim().replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ');
+    // Strip leading index if present (e.g. "1  " or "2 ")
+    normalized = normalized.replace(/^\d+\s+/, '').trim();
+    return normalized.toLowerCase();
 }
 
 async function applyData(data, existingNames = [], useLongDelay = false) {
@@ -584,20 +587,20 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
         if (!value) return;
         // CRITICAL: Scope the search to the targetContainer to avoid filling the wrong form!
         const inputs = Array.from(targetContainer.querySelectorAll(`input[id$="${suffix}"]`));
-        if (inputs.length === 0) {
-            // Fallback for fields that might be slightly outside the usual container
-            const globalInputs = Array.from(document.querySelectorAll(`input[id$="${suffix}"]`));
-            const input = globalInputs[globalInputs.length - 1];
-            if (input && (!input.value || input.value.trim() === '')) {
-                console.log(`Scoped input for ${suffix} not found, using last global input.`);
-                input.value = value;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            return;
+
+        // Prioritize visible inputs to avoid data leakage to hidden fields
+        let input = inputs.find(inp => inp.offsetParent !== null);
+
+        if (!input && inputs.length > 0) {
+            input = inputs[inputs.length - 1]; // Fallback if visibility check is tricky
         }
 
-        const input = inputs[inputs.length - 1]; // Take the last one in this scope
+        if (!input) {
+            // Fallback for fields that might be slightly outside the usual container
+            const globalInputs = Array.from(document.querySelectorAll(`input[id$="${suffix}"]`));
+            input = globalInputs.find(inp => inp.offsetParent !== null) || globalInputs[globalInputs.length - 1];
+        }
+
         if (input) {
             if (!input.value || input.value.trim() === '') {
                 input.value = value;
