@@ -96,13 +96,11 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
 
         Follow these OFFICIAL INDEXING GUIDELINES strictly:
         - LANGUAGE DETECTION: Identify the source language of the document.
-        - TRANSLITERATION (CRITICAL FOR CYRILLIC/RUSSIAN): You MUST use traditional French historical transliteration rules (1930s/1940s standards). DO NOT use modern English transliteration. 
-            * '-v' or '-ov' at the end of Russian names MUST become '-ff' or '-off' (e.g., Smirnov -> SMIRNOFF, Romanov -> ROMANOFF).
-            * 'u' MUST become 'ou' (e.g., Gudkin -> GOUDKINE, Yudenich -> YOUDENITCH).
-            * 'sh' MUST become 'ch' (e.g., Shaposhnikov -> CHAPOCHNIKOFF).
-            * 'ch' MUST become 'tch' (e.g., Tchaikovsky -> TCHAIKOWSKY).
-            * 'ya' often becomes 'ia', 'y' often becomes 'i'.
-            * Add an 'e' at the end of names ending in consonants when appropriate in French (e.g., Goudkine, Pouchkine).
+        - TRANSLITERATION (CRITICAL FOR CYRILLIC/RUSSIAN): Apply traditional French historical transliteration (1930s/1940s standards). Avoid modern English spelling.
+            * Suffixes: '-v'/'-ov' -> '-ff'/'-off' (Smirnov -> SMIRNOFF).
+            * Vowels: 'u'(у) -> 'ou', 'yu'(ю) -> 'iou', 'yo'(ё) -> 'io', 'ya'(я) -> 'ia', 'y'(ы) -> 'y', 'й' -> 'ï' or 'y'.
+            * Consonants: 'sh'(ш) -> 'ch', 'ch'(ч) -> 'tch', 'shch'(щ) -> 'chtch', 'kh'(х) -> 'kh', 'ts'(ц) -> 'tz' or 'ts', 'g'(г) -> 'g'/'gu' (never 'h').
+            * Endings: Add 'e' to consonant endings where typical in French (Gudkin -> GOUDKINE, Pushkin -> POUCHKINE).
         - TRANSLATION: If the document is NOT in French, TRANSLATE all extracted data (Places, Nationalities, Professions, etc.) into FRENCH for the indexing fields.
         - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use the French transliteration rules above for non-Latin alphabets.
         - MAIDEN NAME: For married women, extract the maiden name (nom de jeune fille) separately. SURNAME only, in ALL CAPS.
