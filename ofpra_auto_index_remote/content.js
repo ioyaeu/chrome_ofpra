@@ -781,7 +781,41 @@ async function saveGroundTruthForTraining() {
             }
         });
 
+        // --- NEW: Fetch and encode image to Base64 ---
+        console.log("Fetching image for Ground Truth encoding...");
+        const imgBlob = await fetch(currentImageUrl).then(r => r.blob());
+        const imgObj = await createImageBitmap(imgBlob);
+
+        // Compress via Canvas to avoid blowing up chrome.storage limits
+        const canvas = document.createElement('canvas');
+        const MAX_DIM = 1500; // Good enough for OCR fine-tuning
+        let width = imgObj.width;
+        let height = imgObj.height;
+
+        if (width > height) {
+            if (width > MAX_DIM) {
+                height *= MAX_DIM / width;
+                width = MAX_DIM;
+            }
+        } else {
+            if (height > MAX_DIM) {
+                width *= MAX_DIM / height;
+                height = MAX_DIM;
+            }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(imgObj, 0, 0, width, height);
+
+        // Quality 0.8 is a good balance for text legibility vs size
+        const base64DataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        console.log(`Image encoded. Length: ${Math.round(base64DataUrl.length / 1024)} KB`);
+        // ---------------------------------------------
+
         // 3. Format as MLX/Qwen/LLaVA JSONL Conversation
+        // Many frameworks expect base64 directly or a Data URI
         const promptInstruction = "Extrait les informations d'indexation de ce document sous format JSON pertinent.";
         const mlxInference = {
             messages: [
@@ -789,7 +823,7 @@ async function saveGroundTruthForTraining() {
                     role: "user",
                     content: [
                         { type: "text", text: promptInstruction },
-                        { type: "image", image: currentImageUrl } // Note: Image URL will need to be swapped with local path during real fine-tuning
+                        { type: "image_url", image_url: { url: base64DataUrl } }
                     ]
                 },
                 {
@@ -803,12 +837,24 @@ async function saveGroundTruthForTraining() {
         chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
             const data = result.llmTrainingData;
             data.push(mlxInference);
-            chrome.storage.local.set({ llmTrainingData: data }, () => {
-                console.log("Ground truth saved for training:", mlxInference);
-                updateExportBadgeCount();
-                btn.innerHTML = '✅ Saved';
+
+            // Try-catch blocks are crucial here because we might hit the 5MB/10MB quota quickly
+            try {
+                chrome.storage.local.set({ llmTrainingData: data }, () => {
+                    if (chrome.runtime.lastError) {
+                        throw new Error(chrome.runtime.lastError.message);
+                    }
+                    console.log("Ground truth saved for training! Total items:", data.length);
+                    updateExportBadgeCount();
+                    btn.innerHTML = '✅ Saved';
+                    setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+                });
+            } catch (storageError) {
+                console.error("Storage limit exceeded!", storageError);
+                alert("Storage Limit Reached! Please Export your current dataset to clear space before saving more.");
+                btn.innerHTML = '❌ Storage Full';
                 setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
-            });
+            }
         });
 
     } catch (e) {
@@ -831,43 +877,6 @@ function exportTrainingDataset() {
 
         // 1. Generate JSONL file content
         let jsonlContent = "";
-        let pythonScriptContent = `
-import urllib.request
-import json
-import os
-import time
-
-# Create images directory
-os.makedirs('images', exist_ok=True)
-
-image_urls = set()
-
-# Parse JSONL to find image URLs
-print("Scanning dataset.jsonl for images...")
-with open('dataset.jsonl', 'r', encoding='utf-8') as f:
-    for line in f:
-        if not line.strip(): continue
-        data = json.loads(line)
-        for msg in data.get('messages', []):
-            if msg['role'] == 'user':
-                for content in msg.get('content', []):
-                    if content['type'] == 'image':
-                        image_urls.add(content['image'])
-
-print(f"Found {len(image_urls)} unique images. Starting download...")
-
-# Download images
-for i, url in enumerate(image_urls):
-    filename = f"images/img_{i}.jpg"
-    try:
-        print(f"Downloading [{i+1}/{len(image_urls)}]: {url}")
-        urllib.request.urlretrieve(url, filename)
-        time.sleep(0.5) # Be gentle with OFPRA servers
-    except Exception as e:
-        print(f"Error downloading {url}: {e}")
-
-print("Download complete. You can now replace the URLs in your JSONL with the local paths for MLX training.")
-`;
 
         dataset.forEach(item => {
             jsonlContent += JSON.stringify(item) + "\n";
