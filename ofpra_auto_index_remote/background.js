@@ -96,8 +96,15 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
 
         Follow these OFFICIAL INDEXING GUIDELINES strictly:
         - LANGUAGE DETECTION: Identify the source language of the document.
+        - TRANSLITERATION (CRITICAL FOR CYRILLIC/RUSSIAN): You MUST use traditional French historical transliteration rules (1930s/1940s standards). DO NOT use modern English transliteration. 
+            * '-v' or '-ov' at the end of Russian names MUST become '-ff' or '-off' (e.g., Smirnov -> SMIRNOFF, Romanov -> ROMANOFF).
+            * 'u' MUST become 'ou' (e.g., Gudkin -> GOUDKINE, Yudenich -> YOUDENITCH).
+            * 'sh' MUST become 'ch' (e.g., Shaposhnikov -> CHAPOCHNIKOFF).
+            * 'ch' MUST become 'tch' (e.g., Tchaikovsky -> TCHAIKOWSKY).
+            * 'ya' often becomes 'ia', 'y' often becomes 'i'.
+            * Add an 'e' at the end of names ending in consonants when appropriate in French (e.g., Goudkine, Pouchkine).
         - TRANSLATION: If the document is NOT in French, TRANSLATE all extracted data (Places, Nationalities, Professions, etc.) into FRENCH for the indexing fields.
-        - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use Latin characters.
+        - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use the French transliteration rules above for non-Latin alphabets.
         - MAIDEN NAME: For married women, extract the maiden name (nom de jeune fille) separately. SURNAME only, in ALL CAPS.
         - DATE OF BIRTH: Format strictly as DD/MM/YYYY. If only year is present, use "en YYYY". If Julian calendar is present, use the SECOND date (Gregorian) and note the Julian date in comments.
         - PLACE OF BIRTH: Format as "City (Country)". Translate the country to French if the document is not in French. Use the historical spelling/names as written.
