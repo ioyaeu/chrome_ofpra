@@ -130,6 +130,39 @@ async function injectButton() {
     btnBatch.style.marginLeft = '5px';
     btnBatch.onclick = startBatchIndex;
     toolbar.appendChild(btnBatch);
+
+    // 4. LLM Training Data Collection
+    const trainingContainer = document.createElement('div');
+    trainingContainer.style.display = 'inline-flex';
+    trainingContainer.style.alignItems = 'center';
+    trainingContainer.style.marginLeft = '15px';
+    trainingContainer.style.borderLeft = '1px solid #ccc';
+    trainingContainer.style.paddingLeft = '10px';
+
+    const btnSaveTraining = document.createElement('button');
+    btnSaveTraining.id = 'gemini-save-training-btn';
+    btnSaveTraining.className = 'gemini-auto-index-btn';
+    btnSaveTraining.innerHTML = '🎓 Save for Training';
+    btnSaveTraining.title = 'Scrape current form data and HD image URL as Ground Truth';
+    btnSaveTraining.style.marginLeft = '5px';
+    btnSaveTraining.style.backgroundColor = '#005bea'; // Distinct blue
+    btnSaveTraining.onclick = saveGroundTruthForTraining;
+
+    const btnExportTraining = document.createElement('button');
+    btnExportTraining.id = 'gemini-export-training-btn';
+    btnExportTraining.className = 'gemini-auto-index-btn';
+    btnExportTraining.innerHTML = '📦 Export (0)';
+    btnExportTraining.title = 'Download dataset as JSONL';
+    btnExportTraining.style.marginLeft = '5px';
+    btnExportTraining.style.backgroundColor = '#00c6fb'; // Lighter blue
+    btnExportTraining.onclick = exportTrainingDataset;
+
+    trainingContainer.appendChild(btnSaveTraining);
+    trainingContainer.appendChild(btnExportTraining);
+    toolbar.appendChild(trainingContainer);
+
+    // Initial check for existing dataset count
+    updateExportBadgeCount();
 }
 
 /**
@@ -674,3 +707,192 @@ new MutationObserver(() => {
         }
     }
 }).observe(document, { subtree: true, childList: true });
+
+// --- LLM TRAINING DATASET GENERATION ---
+
+// Update the badge count on the export button
+function updateExportBadgeCount() {
+    const btn = document.getElementById('gemini-export-training-btn');
+    if (!btn) return;
+
+    chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
+        const count = result.llmTrainingData.length;
+        btn.innerHTML = `📦 Export (${count})`;
+    });
+}
+
+// Scrape the currently visible forms and save as ground truth
+async function saveGroundTruthForTraining() {
+    const btn = document.getElementById('gemini-save-training-btn');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Saving...';
+
+    try {
+        // 1. Get the High-Res Image URL
+        const hdUrls = await getHighResImageUrls();
+        if (!hdUrls || hdUrls.length === 0) {
+            throw new Error("Could not detect the HD Image URL for this page.");
+        }
+        const currentImageUrl = hdUrls[0]; // Assuming single vision context for training capture
+
+        // 2. Scrape all open/visible person forms on the page
+        const forms = document.querySelectorAll('.monocle-AccordionPanel.is-expanded, .monocle-IndexationList-item');
+        const groundTruthData = [];
+
+        if (forms.length === 0) {
+            alert("No expanded forms found. Please open an indexation accordion to save its data.");
+            btn.innerHTML = '❌ No forms open';
+            setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+            return;
+        }
+
+        forms.forEach(container => {
+            const getValue = (suffix) => {
+                // Focus strictly on visible inputs
+                const inputs = Array.from(container.querySelectorAll(`input[id$="${suffix}"]`));
+                const input = inputs.find(inp => inp.offsetParent !== null) || inputs[0];
+                return input ? input.value.trim() : "";
+            };
+
+            const personData = {
+                surname_firstname: getValue("-nomprenom"),
+                maiden_name: getValue("-nomjeunefille"),
+                birth_place: getValue("-lieunaissance"),
+                birth_date: getValue("-datenaissance"),
+                nationality: getValue("-nationalite"),
+                document_number: getValue("-numerodocument"),
+                document_date: getValue("-datedocument"),
+                gender: getValue("-sexe"),
+                family_situation: getValue("-situationfamiliale"),
+                partner_surname_firstname: getValue("-conjointnomprenom"),
+                father_name: getValue("-perenomprenom"),
+                mother_name: getValue("-merenomprenom"),
+                address: getValue("-adresse"),
+                profession: getValue("-profession"),
+                producer: getValue("-producteur") || getValue("-producteurdocument"),
+                language: getValue("-langue") || getValue("-languedocument"),
+                comments: getValue("-commentaires")
+            };
+
+            // Only push if it has at least a name
+            if (personData.surname_firstname) {
+                groundTruthData.push(personData);
+            }
+        });
+
+        // 3. Format as MLX/Qwen/LLaVA JSONL Conversation
+        const promptInstruction = "Extrait les informations d'indexation de ce document sous format JSON pertinent.";
+        const mlxInference = {
+            messages: [
+                {
+                    role: "user",
+                    content: [
+                        { type: "text", text: promptInstruction },
+                        { type: "image", image: currentImageUrl } // Note: Image URL will need to be swapped with local path during real fine-tuning
+                    ]
+                },
+                {
+                    role: "assistant",
+                    content: JSON.stringify(groundTruthData)
+                }
+            ]
+        };
+
+        // 4. Save to chrome.storage.local
+        chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
+            const data = result.llmTrainingData;
+            data.push(mlxInference);
+            chrome.storage.local.set({ llmTrainingData: data }, () => {
+                console.log("Ground truth saved for training:", mlxInference);
+                updateExportBadgeCount();
+                btn.innerHTML = '✅ Saved';
+                setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+            });
+        });
+
+    } catch (e) {
+        console.error("Failed to save training data:", e);
+        alert("Error saving training data: " + e.message);
+        btn.innerHTML = '❌ Error';
+        setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+    }
+}
+
+// Generate JSONL and Python downloader, then trigger download
+function exportTrainingDataset() {
+    chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
+        const dataset = result.llmTrainingData;
+
+        if (dataset.length === 0) {
+            alert("Dataset is empty. Save some ground truth first!");
+            return;
+        }
+
+        // 1. Generate JSONL file content
+        let jsonlContent = "";
+        let pythonScriptContent = `
+import urllib.request
+import json
+import os
+import time
+
+# Create images directory
+os.makedirs('images', exist_ok=True)
+
+image_urls = set()
+
+# Parse JSONL to find image URLs
+print("Scanning dataset.jsonl for images...")
+with open('dataset.jsonl', 'r', encoding='utf-8') as f:
+    for line in f:
+        if not line.strip(): continue
+        data = json.loads(line)
+        for msg in data.get('messages', []):
+            if msg['role'] == 'user':
+                for content in msg.get('content', []):
+                    if content['type'] == 'image':
+                        image_urls.add(content['image'])
+
+print(f"Found {len(image_urls)} unique images. Starting download...")
+
+# Download images
+for i, url in enumerate(image_urls):
+    filename = f"images/img_{i}.jpg"
+    try:
+        print(f"Downloading [{i+1}/{len(image_urls)}]: {url}")
+        urllib.request.urlretrieve(url, filename)
+        time.sleep(0.5) # Be gentle with OFPRA servers
+    except Exception as e:
+        print(f"Error downloading {url}: {e}")
+
+print("Download complete. You can now replace the URLs in your JSONL with the local paths for MLX training.")
+`;
+
+        dataset.forEach(item => {
+            jsonlContent += JSON.stringify(item) + "\n";
+        });
+
+        // Use JSZip if available (would require injecting JSZip), 
+        // OR just download them simply as separate files or a text blob.
+        // For simplicity in a pure Chrome Extension without external libs:
+
+        const jsonBlob = new Blob([jsonlContent], { type: 'application/x-ndjson' });
+        const jsonUrl = URL.createObjectURL(jsonBlob);
+
+        const aJson = document.createElement('a');
+        aJson.href = jsonUrl;
+        aJson.download = `ofpra_training_dataset_${Date.now()}.jsonl`;
+        document.body.appendChild(aJson);
+        aJson.click();
+        document.body.removeChild(aJson);
+        URL.revokeObjectURL(jsonUrl);
+
+        // Offer to clear
+        if (confirm(`Exported ${dataset.length} items to dataset.jsonl.\n\nDo you want to clear the storage now?`)) {
+            chrome.storage.local.set({ llmTrainingData: [] }, () => {
+                updateExportBadgeCount();
+            });
+        }
+    });
+}
