@@ -911,23 +911,20 @@ async function saveGroundTruthForTraining() {
             const data = result.llmTrainingData;
             data.push(mlxInference);
 
-            // Try-catch blocks are crucial here because we might hit the 5MB/10MB quota quickly
-            try {
-                chrome.storage.local.set({ llmTrainingData: data }, () => {
-                    if (chrome.runtime.lastError) {
-                        throw new Error(chrome.runtime.lastError.message);
-                    }
-                    console.log("Ground truth saved for training! Total items:", data.length);
-                    updateExportBadgeCount();
-                    btn.innerHTML = '✅ Saved';
+            chrome.storage.local.set({ llmTrainingData: data }, () => {
+                if (chrome.runtime.lastError) {
+                    console.error("Storage limit exceeded!", chrome.runtime.lastError);
+                    alert("Storage Limit Reached! Please Export your current dataset to clear space before saving more.");
+                    btn.innerHTML = '❌ Storage Full';
                     setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
-                });
-            } catch (storageError) {
-                console.error("Storage limit exceeded!", storageError);
-                alert("Storage Limit Reached! Please Export your current dataset to clear space before saving more.");
-                btn.innerHTML = '❌ Storage Full';
+                    return;
+                }
+
+                console.log("Ground truth saved for training! Total items:", data.length);
+                updateExportBadgeCount();
+                btn.innerHTML = '✅ Saved';
                 setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
-            }
+            });
         });
 
     } catch (e) {
@@ -938,8 +935,23 @@ async function saveGroundTruthForTraining() {
     }
 }
 
-// Generate JSONL and Python downloader, then trigger download
-// Generate JSONL and trigger download via background script (to bypass CSP)
+function downloadTrainingDatasetJsonl(jsonlContent, filename) {
+    const blob = new Blob([jsonlContent], { type: 'application/x-ndjson;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = objectUrl;
+    link.download = filename;
+    link.style.display = 'none';
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+}
+
+// Generate JSONL and trigger download directly from the content script.
 function exportTrainingDataset(event) {
     if (event) event.preventDefault();
     
@@ -948,23 +960,39 @@ function exportTrainingDataset(event) {
     btn.disabled = true;
     btn.innerHTML = '⏳ Exporting...';
 
-    chrome.runtime.sendMessage({ action: "exportDataset" }, (response) => {
-        btn.disabled = false;
-        btn.innerHTML = originalText;
-
-        if (!response) {
-            alert("Error: No response from background script.");
+    chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
+        if (chrome.runtime.lastError) {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+            alert("Export failed: " + chrome.runtime.lastError.message);
             return;
         }
 
-        if (response.error) {
-            alert("Export failed: " + response.error);
+        const dataset = result.llmTrainingData;
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+
+        if (!dataset || dataset.length === 0) {
+            alert("Export failed: Dataset is empty.");
+            return;
+        }
+
+        try {
+            const jsonlContent = dataset.map(item => JSON.stringify(item)).join("\n") + "\n";
+            const filename = `ofpra_training_dataset_${Date.now()}.jsonl`;
+            downloadTrainingDatasetJsonl(jsonlContent, filename);
+        } catch (e) {
+            alert("Export failed: " + e.message);
             return;
         }
 
         // Offer to clear
-        if (confirm(`Exported ${response.count} items.\n\nDo you want to clear the storage now?`)) {
+        if (confirm(`Exported ${dataset.length} items.\n\nDo you want to clear the storage now?`)) {
             chrome.storage.local.set({ llmTrainingData: [] }, () => {
+                if (chrome.runtime.lastError) {
+                    alert("Dataset exported, but clearing storage failed: " + chrome.runtime.lastError.message);
+                    return;
+                }
                 updateExportBadgeCount();
             });
         }
