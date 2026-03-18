@@ -113,6 +113,7 @@ async function injectButton() {
 
     // 2. Button 1: Single Vision
     const btnSingle = document.createElement('button');
+    btnSingle.type = 'button';
     btnSingle.id = 'gemini-single-index-btn';
     btnSingle.className = 'gemini-auto-index-btn';
     btnSingle.innerHTML = '📄 Single Vision';
@@ -123,6 +124,7 @@ async function injectButton() {
 
     // 3. Button 2: Batch Vision
     const btnBatch = document.createElement('button');
+    btnBatch.type = 'button';
     btnBatch.id = 'gemini-batch-index-btn';
     btnBatch.className = 'gemini-auto-index-btn';
     btnBatch.innerHTML = '📑 Batch Vision';
@@ -140,6 +142,7 @@ async function injectButton() {
     trainingContainer.style.paddingLeft = '10px';
 
     const btnSaveTraining = document.createElement('button');
+    btnSaveTraining.type = 'button';
     btnSaveTraining.id = 'gemini-save-training-btn';
     btnSaveTraining.className = 'gemini-auto-index-btn';
     btnSaveTraining.innerHTML = '🎓 Save for Training';
@@ -149,6 +152,7 @@ async function injectButton() {
     btnSaveTraining.onclick = saveGroundTruthForTraining;
 
     const btnExportTraining = document.createElement('button');
+    btnExportTraining.type = 'button';
     btnExportTraining.id = 'gemini-export-training-btn';
     btnExportTraining.className = 'gemini-auto-index-btn';
     btnExportTraining.innerHTML = '📦 Export (0)';
@@ -184,6 +188,7 @@ async function injectSearchResultsBatchButton() {
     }
 
     const btn = document.createElement('button');
+    btn.type = 'button';
     btn.id = 'gemini-search-batch-btn';
     btn.className = 'gemini-auto-index-btn'; // Reusing style
     btn.innerHTML = '⚡ Ouvrir 25 documents';
@@ -934,7 +939,9 @@ async function saveGroundTruthForTraining() {
 }
 
 // Generate JSONL and Python downloader, then trigger download
-function exportTrainingDataset() {
+function exportTrainingDataset(event) {
+    if (event) event.preventDefault();
+    
     chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
         const dataset = result.llmTrainingData;
 
