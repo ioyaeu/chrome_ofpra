@@ -5,7 +5,45 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         handleExtractionSingle(request, sender.tab.id, sendResponse);
         return true;
     }
+    if (request.action === "exportDataset") {
+        handleExportDataset(sendResponse);
+        return true;
+    }
 });
+
+async function handleExportDataset(sendResponse) {
+    try {
+        const result = await chrome.storage.local.get({ llmTrainingData: [] });
+        const dataset = result.llmTrainingData;
+
+        if (dataset.length === 0) {
+            sendResponse({ error: "Dataset is empty." });
+            return;
+        }
+
+        let jsonlContent = "";
+        dataset.forEach(item => {
+            jsonlContent += JSON.stringify(item) + "\n";
+        });
+
+        const dataUrl = "data:text/plain;charset=utf-8," + encodeURIComponent(jsonlContent);
+        const filename = `ofpra_training_dataset_${Date.now()}.jsonl`;
+
+        chrome.downloads.download({
+            url: dataUrl,
+            filename: filename,
+            saveAs: true
+        }, (downloadId) => {
+            if (chrome.runtime.lastError) {
+                sendResponse({ error: chrome.runtime.lastError.message });
+            } else {
+                sendResponse({ success: true, count: dataset.length });
+            }
+        });
+    } catch (e) {
+        sendResponse({ error: e.message });
+    }
+}
 
 function sendStatus(tabId, status) {
     if (tabId) {

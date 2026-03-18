@@ -939,43 +939,31 @@ async function saveGroundTruthForTraining() {
 }
 
 // Generate JSONL and Python downloader, then trigger download
+// Generate JSONL and trigger download via background script (to bypass CSP)
 function exportTrainingDataset(event) {
     if (event) event.preventDefault();
     
-    chrome.storage.local.get({ llmTrainingData: [] }, (result) => {
-        const dataset = result.llmTrainingData;
+    const btn = document.getElementById('gemini-export-training-btn');
+    const originalText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Exporting...';
 
-        if (dataset.length === 0) {
-            alert("Dataset is empty. Save some ground truth first!");
+    chrome.runtime.sendMessage({ action: "exportDataset" }, (response) => {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+
+        if (!response) {
+            alert("Error: No response from background script.");
             return;
         }
 
-        // 1. Generate JSONL file content
-        let jsonlContent = "";
-
-        dataset.forEach(item => {
-            jsonlContent += JSON.stringify(item) + "\n";
-        });
-
-        // Use JSZip if available (would require injecting JSZip), 
-        // OR just download them simply as separate files or a text blob.
-        // For simplicity in a pure Chrome Extension without external libs:
-
-        const jsonBlob = new Blob([jsonlContent], { type: 'text/plain;charset=utf-8' });
-        const jsonUrl = URL.createObjectURL(jsonBlob);
-
-        const aJson = document.createElement('a');
-        aJson.href = jsonUrl;
-        aJson.download = `ofpra_training_dataset_${Date.now()}.jsonl`;
-        document.body.appendChild(aJson);
-        aJson.click();
-        document.body.removeChild(aJson);
-        
-        // Give Chrome enough time to trigger the download before revoking the object URL
-        setTimeout(() => URL.revokeObjectURL(jsonUrl), 10000);
+        if (response.error) {
+            alert("Export failed: " + response.error);
+            return;
+        }
 
         // Offer to clear
-        if (confirm(`Exported ${dataset.length} items to dataset.jsonl.\n\nDo you want to clear the storage now?`)) {
+        if (confirm(`Exported ${response.count} items.\n\nDo you want to clear the storage now?`)) {
             chrome.storage.local.set({ llmTrainingData: [] }, () => {
                 updateExportBadgeCount();
             });
