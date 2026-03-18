@@ -954,7 +954,7 @@ function exportTrainingDataset() {
         // OR just download them simply as separate files or a text blob.
         // For simplicity in a pure Chrome Extension without external libs:
 
-        const jsonBlob = new Blob([jsonlContent], { type: 'application/x-ndjson' });
+        const jsonBlob = new Blob([jsonlContent], { type: 'text/plain;charset=utf-8' });
         const jsonUrl = URL.createObjectURL(jsonBlob);
 
         const aJson = document.createElement('a');
@@ -963,7 +963,9 @@ function exportTrainingDataset() {
         document.body.appendChild(aJson);
         aJson.click();
         document.body.removeChild(aJson);
-        URL.revokeObjectURL(jsonUrl);
+        
+        // Give Chrome enough time to trigger the download before revoking the object URL
+        setTimeout(() => URL.revokeObjectURL(jsonUrl), 10000);
 
         // Offer to clear
         if (confirm(`Exported ${dataset.length} items to dataset.jsonl.\n\nDo you want to clear the storage now?`)) {
