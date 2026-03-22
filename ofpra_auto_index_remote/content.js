@@ -1,5 +1,17 @@
 console.log("OFPRA Auto-Index ✨ loaded");
 
+function getProviderConfig(providerId) {
+    return OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+}
+
+function normalizeProviderSettings(data) {
+    return OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
+}
+
+function buildProviderStoragePayload(settings) {
+    return OFPRA_PROVIDER_OPTIONS.buildStoragePayload(settings);
+}
+
 // Listen for status updates from background
 chrome.runtime.onMessage.addListener((message) => {
     if (message.action === "extractionStatus") {
@@ -78,37 +90,74 @@ async function injectButton() {
     const toolbar = await waitForElm('.monocle-Toolbar.monocle-Toolbar--row');
     if (document.getElementById('gemini-single-index-btn')) return;
 
-    // 1. Model Selector Dropdown
+    // 1. Provider + Model Selectors
+    const providerSelect = document.createElement('select');
+    providerSelect.id = 'gemini-provider-selector';
+    providerSelect.className = 'gemini-model-selector';
+    providerSelect.style.marginRight = '5px';
+
     const modelSelect = document.createElement('select');
     modelSelect.id = 'gemini-model-selector';
     modelSelect.className = 'gemini-model-selector';
 
-    const models = [
-        { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-        { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite' },
-        { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash Preview' },
-        { id: 'gemini-3.1-flash-lite-preview', name: 'Gemini 3.1 Flash Lite Preview' }
-    ];
-
-    models.forEach(m => {
+    OFPRA_PROVIDER_OPTIONS.providerOrder.forEach((providerId) => {
+        const provider = getProviderConfig(providerId);
         const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.name;
-        modelSelect.appendChild(opt);
+        opt.value = provider.id;
+        opt.textContent = provider.label;
+        providerSelect.appendChild(opt);
     });
 
-    // Load initial model from storage
-    chrome.storage.sync.get('selectedModel', (data) => {
-        if (data.selectedModel) modelSelect.value = data.selectedModel;
-        else modelSelect.value = 'gemini-3.1-flash-lite-preview';
-    });
+    let currentProviderSettings = normalizeProviderSettings({});
 
-    // Update storage on change
-    modelSelect.onchange = (e) => {
-        chrome.storage.sync.set({ selectedModel: e.target.value });
-        console.log("Model switched to:", e.target.value);
+    const renderModelOptions = (providerId, selectedModel) => {
+        const provider = getProviderConfig(providerId);
+        const knownModelIds = provider.models.map((model) => model.id);
+        modelSelect.innerHTML = '';
+
+        provider.models.forEach((model) => {
+            const opt = document.createElement('option');
+            opt.value = model.id;
+            opt.textContent = model.label;
+            modelSelect.appendChild(opt);
+        });
+
+        if (selectedModel && !knownModelIds.includes(selectedModel)) {
+            const customOption = document.createElement('option');
+            customOption.value = selectedModel;
+            customOption.textContent = `Custom: ${selectedModel}`;
+            modelSelect.appendChild(customOption);
+        }
+
+        modelSelect.value = selectedModel || provider.defaultModel;
     };
 
+    chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys'], (data) => {
+        currentProviderSettings = normalizeProviderSettings(data);
+        providerSelect.value = currentProviderSettings.selectedProvider;
+        renderModelOptions(
+            currentProviderSettings.selectedProvider,
+            currentProviderSettings.selectedModelByProvider[currentProviderSettings.selectedProvider]
+        );
+    });
+
+    providerSelect.onchange = () => {
+        currentProviderSettings.selectedProvider = providerSelect.value;
+        renderModelOptions(
+            currentProviderSettings.selectedProvider,
+            currentProviderSettings.selectedModelByProvider[currentProviderSettings.selectedProvider]
+        );
+        chrome.storage.sync.set(buildProviderStoragePayload(currentProviderSettings));
+    };
+
+    modelSelect.onchange = () => {
+        currentProviderSettings.selectedProvider = providerSelect.value;
+        currentProviderSettings.selectedModelByProvider[providerSelect.value] = modelSelect.value;
+        chrome.storage.sync.set(buildProviderStoragePayload(currentProviderSettings));
+        console.log("Provider/model switched to:", providerSelect.value, modelSelect.value);
+    };
+
+    toolbar.appendChild(providerSelect);
     toolbar.appendChild(modelSelect);
 
     // 2. Button 1: Single Vision

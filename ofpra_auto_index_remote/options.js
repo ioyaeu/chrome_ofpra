@@ -1,43 +1,218 @@
-document.getElementById('save').addEventListener('click', () => {
-    const apiKey = document.getElementById('apiKey').value;
-    const model = document.getElementById('model').value;
-    chrome.storage.sync.set({ apiKey: apiKey, selectedModel: model }, () => {
-        const status = document.getElementById('status');
-        status.textContent = 'Settings saved!';
-        setTimeout(() => { status.textContent = ''; }, 2000);
+const providerSelect = document.getElementById("provider");
+const apiKeyInput = document.getElementById("apiKey");
+const apiKeyLabel = document.getElementById("apiKeyLabel");
+const modelSelect = document.getElementById("model");
+const customModelField = document.getElementById("customModelField");
+const customModelInput = document.getElementById("customModel");
+const providerHint = document.getElementById("providerHint");
+const status = document.getElementById("status");
+
+let currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings({});
+let lastRenderedProviderId = currentSettings.selectedProvider;
+
+function persistCurrentSettings() {
+    syncCurrentProviderInputsIntoState();
+
+    return new Promise((resolve, reject) => {
+        chrome.storage.sync.set(OFPRA_PROVIDER_OPTIONS.buildStoragePayload(currentSettings), () => {
+            if (chrome.runtime.lastError) {
+                reject(new Error(chrome.runtime.lastError.message));
+                return;
+            }
+            resolve();
+        });
+    });
+}
+
+function getCurrentProviderId() {
+    return providerSelect.value || OFPRA_PROVIDER_OPTIONS.defaultProviderId;
+}
+
+function getCurrentProvider() {
+    return OFPRA_PROVIDER_OPTIONS.getProviderConfig(getCurrentProviderId());
+}
+
+function getCurrentModelValue() {
+    if (modelSelect.value === "__custom__") {
+        return customModelInput.value.trim();
+    }
+    return modelSelect.value;
+}
+
+function renderProviderOptions() {
+    providerSelect.innerHTML = "";
+    OFPRA_PROVIDER_OPTIONS.providerOrder.forEach((providerId) => {
+        const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+        const option = document.createElement("option");
+        option.value = provider.id;
+        option.textContent = provider.label;
+        providerSelect.appendChild(option);
+    });
+}
+
+function renderModelOptions(providerId, selectedModel) {
+    const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+    const knownModelIds = provider.models.map((model) => model.id);
+
+    modelSelect.innerHTML = "";
+    provider.models.forEach((model) => {
+        const option = document.createElement("option");
+        option.value = model.id;
+        option.textContent = model.label;
+        modelSelect.appendChild(option);
+    });
+
+    const useCustomModel = selectedModel && !knownModelIds.includes(selectedModel);
+    const customOption = document.createElement("option");
+    customOption.value = "__custom__";
+    customOption.textContent = "Custom model ID";
+    modelSelect.appendChild(customOption);
+
+    if (useCustomModel) {
+        modelSelect.value = "__custom__";
+        customModelField.style.display = "block";
+        customModelInput.value = selectedModel;
+    } else {
+        modelSelect.value = selectedModel || provider.defaultModel;
+        customModelField.style.display = "none";
+        customModelInput.value = "";
+    }
+}
+
+function refreshProviderFields() {
+    const providerId = getCurrentProviderId();
+    const provider = getCurrentProvider();
+    const selectedModel = currentSettings.selectedModelByProvider[providerId] || provider.defaultModel;
+
+    apiKeyLabel.textContent = `${provider.apiKeyLabel}:`;
+    apiKeyInput.placeholder = provider.apiKeyPlaceholder;
+    apiKeyInput.value = currentSettings.apiKeys[providerId] || "";
+    providerHint.textContent = provider.implemented
+        ? `Configured provider: ${provider.label}`
+        : `${provider.label} is prepared in the UI but not wired into extraction yet.`;
+    renderModelOptions(providerId, selectedModel);
+    lastRenderedProviderId = providerId;
+}
+
+function syncCurrentProviderInputsIntoState() {
+    const providerId = getCurrentProviderId();
+    currentSettings.selectedProvider = providerId;
+    currentSettings.apiKeys[providerId] = apiKeyInput.value.trim();
+    currentSettings.selectedModelByProvider[providerId] = getCurrentModelValue() || OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId).defaultModel;
+}
+
+async function testGeminiConnection(apiKey, model) {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${apiKey}`);
+    const result = await response.json();
+    if (!result.name) {
+        throw new Error(result.error?.message || "Unknown Gemini error");
+    }
+}
+
+async function testOpenAIConnection(apiKey, model) {
+    const response = await fetch(`https://api.openai.com/v1/models/${model}`, {
+        headers: {
+            Authorization: `Bearer ${apiKey}`
+        }
+    });
+    const result = await response.json();
+    if (!response.ok || !result.id) {
+        throw new Error(result.error?.message || "Unknown OpenAI error");
+    }
+}
+
+async function testMistralConnection(apiKey, model) {
+    const response = await fetch("https://api.mistral.ai/v1/models", {
+        headers: {
+            Authorization: `Bearer ${apiKey}`
+        }
+    });
+    const result = await response.json();
+    const modelFound = Array.isArray(result.data) && result.data.some((entry) => entry.id === model || entry.name === model);
+
+    if (!response.ok || !modelFound) {
+        throw new Error(result.message || `Model ${model} is not available for this Mistral key.`);
+    }
+}
+
+providerSelect.addEventListener("change", () => {
+    currentSettings.apiKeys[lastRenderedProviderId] = apiKeyInput.value.trim();
+    currentSettings.selectedModelByProvider[lastRenderedProviderId] = getCurrentModelValue() || OFPRA_PROVIDER_OPTIONS.getProviderConfig(lastRenderedProviderId).defaultModel;
+    currentSettings.selectedProvider = providerSelect.value;
+    refreshProviderFields();
+});
+
+modelSelect.addEventListener("change", () => {
+    customModelField.style.display = modelSelect.value === "__custom__" ? "block" : "none";
+    if (modelSelect.value !== "__custom__") {
+        syncCurrentProviderInputsIntoState();
+    }
+});
+
+customModelInput.addEventListener("input", () => {
+    syncCurrentProviderInputsIntoState();
+});
+
+apiKeyInput.addEventListener("input", () => {
+    syncCurrentProviderInputsIntoState();
+});
+
+document.getElementById("save").addEventListener("click", () => {
+    persistCurrentSettings().then(() => {
+        status.textContent = "Settings saved!";
+        status.style.color = "green";
+        setTimeout(() => { status.textContent = ""; }, 2000);
+    }).catch((error) => {
+        status.textContent = `Save failed: ${error.message}`;
+        status.style.color = "red";
     });
 });
 
-chrome.storage.sync.get(['apiKey', 'selectedModel'], (data) => {
-    if (data.apiKey) {
-        document.getElementById('apiKey').value = data.apiKey;
-    }
-    if (data.selectedModel) {
-        document.getElementById('model').value = data.selectedModel;
-    } else {
-        // Default to gemini-2.5-flash if not set
-        document.getElementById('model').value = 'gemini-2.5-flash';
-    }
+chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys"], (data) => {
+    currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
+    renderProviderOptions();
+    providerSelect.value = currentSettings.selectedProvider;
+    refreshProviderFields();
 });
 
-document.getElementById('test').addEventListener('click', async () => {
-    const apiKey = document.getElementById('apiKey').value;
-    const model = document.getElementById('model').value;
-    const status = document.getElementById('status');
-    status.textContent = `Testing ${model}...`;
-    status.style.color = 'blue';
+document.getElementById("test").addEventListener("click", async () => {
+    try {
+        await persistCurrentSettings();
+    } catch (error) {
+        status.textContent = `Save failed before test: ${error.message}`;
+        status.style.color = "red";
+        return;
+    }
+
+    const providerId = getCurrentProviderId();
+    const provider = getCurrentProvider();
+    const apiKey = currentSettings.apiKeys[providerId];
+    const model = currentSettings.selectedModelByProvider[providerId];
+
+    status.textContent = `Testing ${provider.label} / ${model}...`;
+    status.style.color = "blue";
+
+    if (!apiKey) {
+        status.textContent = `Missing ${provider.label} API key.`;
+        status.style.color = "red";
+        return;
+    }
 
     try {
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${apiKey}`);
-        const result = await response.json();
-        if (result.name) {
-            status.textContent = `Connection Successful! Model ${model} is available.`;
-            status.style.color = 'green';
+        if (providerId === "gemini") {
+            await testGeminiConnection(apiKey, model);
+        } else if (providerId === "openai") {
+            await testOpenAIConnection(apiKey, model);
+        } else if (providerId === "mistral") {
+            await testMistralConnection(apiKey, model);
         } else {
-            throw new Error(result.error?.message || 'Unknown error');
+            throw new Error(`Unknown provider: ${providerId}`);
         }
+
+        status.textContent = `Connection Successful! Model ${model} is available for ${provider.label}.`;
+        status.style.color = "green";
     } catch (e) {
-        status.textContent = 'Test Failed: ' + e.message;
-        status.style.color = 'red';
+        status.textContent = `Test Failed: ${e.message}`;
+        status.style.color = "red";
     }
 });

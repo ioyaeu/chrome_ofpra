@@ -1,3 +1,7 @@
+import { buildIndexingPrompt } from "./src/indexing-prompt.js";
+import { normalizeIndexingResponse } from "./src/indexing-schema.js";
+import { resolveProviderSettings } from "./src/provider-registry.js";
+
 // Background script for OFPRA Auto-Index
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -27,12 +31,23 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
     sendStatus(tabId, "Starting single extraction for: " + imageUrl);
 
     try {
-        const { apiKey, selectedModel } = await chrome.storage.sync.get(['apiKey', 'selectedModel']);
-        const modelToUse = selectedModel || 'gemini-2.5-flash';
+        const settings = await chrome.storage.sync.get([
+            "apiKey",
+            "selectedModel",
+            "selectedProvider",
+            "selectedModelByProvider",
+            "apiKeys"
+        ]);
+        const { provider, providerId, apiKey, model } = resolveProviderSettings(settings);
+
+        if (provider.id !== providerId) {
+            sendResponse({ error: `Provider ${providerId} is not available in this build.` });
+            return;
+        }
 
         if (!apiKey) {
             sendStatus(tabId, "Error: Missing API Key");
-            sendResponse({ error: "Missing Gemini API Key. Please configure it in extension options." });
+            sendResponse({ error: `Missing ${provider.label} API Key. Please configure it in extension options.` });
             return;
         }
 
@@ -66,102 +81,25 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
         clearTimeout(timeoutId);
         sendStatus(tabId, "Image fetched and converted.");
 
-        // Call Gemini Vision
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
+        const prompt = buildIndexingPrompt({
+            existingNames: request.existingNames || [],
+            previousData: request.previousData || []
+        });
 
-        let duplicatesContext = "";
-        if (request.existingNames && request.existingNames.length > 0) {
-            duplicatesContext = `
-            CRITICAL - DUPLICATE PREVENTION:
-            The following people are ALREADY indexed on this page: ${JSON.stringify(request.existingNames)}.
-            If you extract information for these exact people, you MUST return their 'surname_firstname' EXACTLY as it is written in that list so the system can merge the data instead of duplicating them. Do NOT create slight variations of these names.
-            Extract the rest of their data normally to fill in any missing fields.
-            `;
-        }
-
-        let previousDataContextStr = "";
-        if (request.previousData && request.previousData.length > 0) {
-            previousDataContextStr = `
-            CONTEXT FROM PREVIOUS PAGE:
-            Here is the data extracted from the PREVIOUS page: ${JSON.stringify(request.previousData)}.
-            Use this to maintain absolute consistency in name spellings, professions, places, and formatting across pages.
-            CRITICAL: ONLY output people that are actually visible or referenced on THIS CURRENT IMAGE. Do NOT blindly copy people from the previous page unless their information explicitly continues or applies to this new page.
-            `;
-        }
-
-        const prompt = `You are an expert archivist. Analyze this historical document from the OFPRA archives.
-        Identify ALL people that require indexing based on the document (e.g., the main subject, their spouse if mentioned with enough details, etc.).
-        ${duplicatesContext}
-        ${previousDataContextStr}
-
-        Follow these OFFICIAL INDEXING GUIDELINES strictly:
-        - LANGUAGE DETECTION: Identify the source language of the document.
-        - TRANSLITERATION (CRITICAL FOR CYRILLIC/RUSSIAN): Apply traditional French historical transliteration (1930s/1940s standards). Avoid modern English spelling.
-            * Suffixes: '-v'/'-ov' -> '-ff'/'-off' (Smirnov -> SMIRNOFF).
-            * Feminine Surnames: French administration often standardized women's surnames to the masculine root. Convert '-ova'/'-eva' to '-off'/'-eff' (Ivanova -> IVANOFF) and '-ina' to '-ine' (Karenina -> KARENINE).
-            * Vowels: 'u'(у) -> 'ou', 'yu'(ю) -> 'iou', 'yo'(ё) -> 'io', 'ya'(я) -> 'ia', 'y'(ы) -> 'y', 'й' -> 'ï' or 'y'.
-            * Consonants: 'zh'(ж) -> 'j', 'sh'(ш) -> 'ch', 'ch'(ч) -> 'tch', 'shch'(щ) -> 'chtch', 'kh'(х) -> 'kh', 'ts'(ц) -> 'tz' or 'ts', 'g'(г) -> 'g'/'gu' (never 'h').
-            * Double Consonants: 's'(с) between two vowels MUST become 'ss' to preserve the unvoiced sound in French (Vasiliev -> VASSILIEV, Borisov -> BORISSOFF).
-            * Endings: Add 'e' to consonant endings where typical in French (Gudkin -> GOUDKINE, Pushkin -> POUCHKINE).
-        - TRANSLATION: If the document is NOT in French, TRANSLATE all extracted data (Places, Nationalities, Professions, etc.) into FRENCH for the indexing fields.
-        - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use the French transliteration rules above for non-Latin alphabets.
-        - MAIDEN NAME: For married women, extract the maiden name (nom de jeune fille) separately. SURNAME only, in ALL CAPS.
-        - DATE OF BIRTH: Format strictly as DD/MM/YYYY. If only year is present, use "en YYYY". If Julian calendar is present, use the SECOND date (Gregorian) and note the Julian date in comments.
-        - PLACE OF BIRTH: Format as "City (Country)". Translate the country to French if the document is not in French. Use the historical spelling/names as written.
-        - NATIONALITY: Origin nationality is priority. Translate to French.
-        - GENDER: Use "H" for Man (Homme) or "F" for Woman (Femme).
-        - DOCUMENT DATE: Format as DD/MM/YYYY. Usually found at the top right.
-        - ADDRESS IN FRANCE: Normalize as: "N° de rue, appellation de la Rue, COMMUNE (département)". Translate to French format if applicable.
-        - PROFESSION: Translate to French.
-        - PRODUCER: Entity signing the document (e.g. "Office Central des Réfugiés Russes"). Translate to French or use official French name if known.
-        - LANGUAGE FIELD: Specify the source language of the document in French (e.g., "Russe", "Allemand", "Ukrainien").
-        - COMMENTS: 
-            1. Summarize in french the main content of the document. Maximum length of 250 characters
-            2. Include titles of nobility, Julian dates mentions, or any relevant visible info.
-        
-        Return a JSON ARRAY of objects. Each object represents one person to index.
-        Format: 
-        [
-          {"surname_firstname": "SURNAME Firstname", "maiden_name": "...", "birth_date": "...", "birth_place": "...", "nationality": "...", "gender": "...", "document_date": "...", "father_name": "SURNAME Firstname", "mother_name": "SURNAME Firstname", "address": "...", "profession": "...", "producer": "...", "language": "...", "comments": "..."}
-        ]
-        
-        If a field is not found, use null. If only one person is present, return an array with one object.`;
-
-        const payload = {
-            contents: [{
-                parts: [
-                    { text: prompt },
-                    { inline_data: { mime_type: "image/jpeg", data: base64Data } }
-                ]
-            }],
-            generationConfig: {
-                responseMimeType: "application/json"
-            }
-        };
-
-        sendStatus(tabId, `Sending request to Gemini Vision (${modelToUse})...`);
+        sendStatus(tabId, `Sending request to ${provider.label} Vision (${model})...`);
         const aiTimeoutId = setTimeout(() => controller.abort(), 120000);
-        const response = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal: controller.signal
+        const providerResponse = await provider.extract({
+            apiKey,
+            model,
+            base64Data,
+            prompt,
+            signal: controller.signal,
+            sendStatus: (status) => sendStatus(tabId, status),
+            imageUrl,
+            providerId
         });
         clearTimeout(aiTimeoutId);
-
-        const result = await response.json();
-        if (result.error) throw new Error(result.error.message);
-        if (!result.candidates) throw new Error("No candidates returned from Gemini");
-
-        const textResponse = result.candidates[0].content.parts[0].text;
-
-        const jsonMatch = textResponse.match(/\[[\s\S]*\]/);
-        let data = [];
-        if (jsonMatch) {
-            data = JSON.parse(jsonMatch[0]);
-        } else {
-            data = JSON.parse(textResponse);
-        }
+        const data = normalizeIndexingResponse(providerResponse);
 
         sendStatus(tabId, `Extraction complete. Found ${Array.isArray(data) ? data.length : 1} person(s).`);
 
