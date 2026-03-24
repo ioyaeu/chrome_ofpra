@@ -122,6 +122,28 @@ function parseMistralChatResponse(result) {
     return parsedContent.people;
 }
 
+async function readMistralResponse(response) {
+    const rawText = await response.text();
+
+    try {
+        return {
+            rawText,
+            parsed: JSON.parse(rawText)
+        };
+    } catch {
+        return {
+            rawText,
+            parsed: null
+        };
+    }
+}
+
+function buildMistralError(prefix, status, parsedBody, rawBody) {
+    const parsedMessage = parsedBody?.message || parsedBody?.error?.message || parsedBody?.detail;
+    const bodyMessage = parsedMessage || rawBody || "Unknown Mistral error";
+    return new Error(`${prefix} (HTTP ${status}): ${bodyMessage}`);
+}
+
 export async function extractWithMistral({ apiKey, model, base64Data, prompt, signal }) {
     const modelToUse = model || MISTRAL_DEFAULT_MODEL;
 
@@ -153,13 +175,13 @@ export async function extractWithMistral({ apiKey, model, base64Data, prompt, si
             }),
             signal
         });
-        const result = await response.json();
+        const { parsed, rawText } = await readMistralResponse(response);
 
         if (!response.ok) {
-            throw new Error(result.message || result.error?.message || "Mistral multimodal request failed.");
+            throw buildMistralError("Mistral multimodal request failed", response.status, parsed, rawText);
         }
 
-        return parseMistralChatResponse(result);
+        return parseMistralChatResponse(parsed);
     }
 
     const response = await fetch("https://api.mistral.ai/v1/ocr", {
@@ -180,23 +202,26 @@ export async function extractWithMistral({ apiKey, model, base64Data, prompt, si
         }),
         signal
     });
-    const result = await response.json();
+    const { parsed, rawText } = await readMistralResponse(response);
 
     if (!response.ok) {
-        throw new Error(result.message || result.error?.message || "Mistral OCR request failed.");
+        throw buildMistralError("Mistral OCR request failed", response.status, parsed, rawText);
     }
 
-    if (!result.document_annotation) {
+    if (!parsed?.document_annotation) {
         throw new Error("No document annotation returned by Mistral OCR.");
     }
 
-    return parseMistralDocumentAnnotation(result.document_annotation);
+    return parseMistralDocumentAnnotation(parsed.document_annotation);
 }
 
 export const mistralProvider = {
     id: MISTRAL_PROVIDER_ID,
     label: "Mistral",
     defaultModel: MISTRAL_DEFAULT_MODEL,
+    getImageMaxDim(model) {
+        return model === MISTRAL_DEFAULT_MODEL ? null : 1500;
+    },
     async extract(params) {
         return extractWithMistral(params);
     }

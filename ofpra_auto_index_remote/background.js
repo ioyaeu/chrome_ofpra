@@ -11,6 +11,46 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 });
 
+async function resizeImageBlobIfNeeded(imageBlob, maxDim) {
+    if (!maxDim || typeof createImageBitmap !== "function" || typeof OffscreenCanvas === "undefined") {
+        return imageBlob;
+    }
+
+    const imageBitmap = await createImageBitmap(imageBlob);
+    const originalWidth = imageBitmap.width;
+    const originalHeight = imageBitmap.height;
+    let targetWidth = originalWidth;
+    let targetHeight = originalHeight;
+
+    if (originalWidth <= maxDim && originalHeight <= maxDim) {
+        imageBitmap.close();
+        return imageBlob;
+    }
+
+    if (originalWidth >= originalHeight) {
+        targetWidth = maxDim;
+        targetHeight = Math.round((originalHeight * maxDim) / originalWidth);
+    } else {
+        targetHeight = maxDim;
+        targetWidth = Math.round((originalWidth * maxDim) / originalHeight);
+    }
+
+    const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+    const context = canvas.getContext("2d");
+    if (!context) {
+        imageBitmap.close();
+        return imageBlob;
+    }
+
+    context.drawImage(imageBitmap, 0, 0, targetWidth, targetHeight);
+    imageBitmap.close();
+
+    return canvas.convertToBlob({
+        type: imageBlob.type || "image/jpeg",
+        quality: 0.9
+    });
+}
+
 function sendStatus(tabId, status) {
     if (tabId) {
         // Use a callback to catch lastError in case the tab was closed or port broke
@@ -57,18 +97,28 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
         const imageResponse = await fetch(imageUrl, { signal: controller.signal });
         if (!imageResponse.ok) throw new Error(`Failed to fetch image: ${imageResponse.statusText}`);
 
-        const imageBlob = await imageResponse.blob();
+        const originalImageBlob = await imageResponse.blob();
         const contentType = imageResponse.headers.get('content-type') || '';
 
         // Anti-bot (Anubis) Detection
-        if (contentType.includes('text/html') || imageBlob.size < 10000) {
-            const textContent = await imageBlob.text();
+        if (contentType.includes('text/html') || originalImageBlob.size < 10000) {
+            const textContent = await originalImageBlob.text();
             if (textContent.toLowerCase().includes('anubis') ||
                 textContent.toLowerCase().includes('challenge') ||
                 textContent.toLowerCase().includes('within.website')) {
                 sendStatus(tabId, "⚠️ Blocked by anti-bot protection (Anubis). Please reload the page or interact with the viewer to prove you are human.");
                 throw new Error("Access blocked by anti-bot protection. Please solve the challenge in the browser.");
             }
+        }
+
+        const imageMaxDim = typeof provider.getImageMaxDim === "function"
+            ? provider.getImageMaxDim(model)
+            : provider.imageMaxDim;
+
+        let imageBlob = originalImageBlob;
+        if (imageMaxDim) {
+            sendStatus(tabId, `Resizing image for ${provider.label} (${imageMaxDim}px max)...`);
+            imageBlob = await resizeImageBlobIfNeeded(originalImageBlob, imageMaxDim);
         }
 
         sendStatus(tabId, `Converting image to Base64...`);

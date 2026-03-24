@@ -37,9 +37,8 @@
             implemented: true,
             models: [
                 { id: "mistral-ocr-latest", label: "Mistral OCR Latest" },
-                { id: "mistral-small-2506", label: "Mistral Small 3.2 Vision" },
                 { id: "mistral-medium-2508", label: "Mistral Medium 3.1 Vision" },
-                { id: "mistral-large-2512", label: "Mistral Large 3 Vision" }
+                { id: "mistral-medium-2505", label: "Mistral Medium 2.5 Vision" }
             ]
         }
     };
