@@ -5,6 +5,8 @@ export const INDEXING_FIELDS = [
     "birth_place",
     "nationality",
     "gender",
+    "family_situation",
+    "partner_surname_firstname",
     "document_date",
     "father_name",
     "mother_name",

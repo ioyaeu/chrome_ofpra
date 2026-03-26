@@ -29,6 +29,8 @@ function buildPeopleSchema() {
                         birth_place: buildNullableStringSchema("Birth place formatted as City (Country)."),
                         nationality: buildNullableStringSchema("Nationality in French."),
                         gender: buildNullableStringSchema("H or F."),
+                        family_situation: buildNullableStringSchema("One of: veuve, veuf, mariée, marié, célibataire, divorcée, divorcé."),
+                        partner_surname_firstname: buildNullableStringSchema("Spouse name only, formatted as SURNAME Firstname."),
                         document_date: buildNullableStringSchema("Document date formatted as DD/MM/YYYY."),
                         father_name: buildNullableStringSchema("Father name formatted as SURNAME Firstname."),
                         mother_name: buildNullableStringSchema("Mother name formatted as SURNAME Firstname."),
