@@ -37,20 +37,20 @@ export function buildIndexingPrompt({ existingNames = [], previousData = [] } = 
         - NAME FORMATTING (Applies to SUBJECT, MAIDEN NAME, FATHER, MOTHER): Format as "SURNAME Firstname". SURNAME must be in ALL CAPS. Firstname in lowercase except the first letter. Keep original spelling for names but use the French transliteration rules above for non-Latin alphabets.
         - MAIDEN NAME: For married women, extract the maiden name (nom de jeune fille) separately. SURNAME only, in ALL CAPS.
         - DATE OF BIRTH: Format strictly as DD/MM/YYYY. If only year is present, use "en YYYY". If Julian calendar is present, use the SECOND date (Gregorian) and note the Julian date in comments.
-        - PLACE OF BIRTH: Format as "City (Country)". Translate the country to French if the document is not in French. Use the historical spelling/names as written.
-        - NATIONALITY: Origin nationality is priority. Translate to French.
+        - PLACE OF BIRTH: Write as indicated on the document, in general the format will be: City (Country). If this is not the format, respect what is written there. Never correct the spelling of a city, or try to rectify possible geographical connections that are no longer the same nowadays. Translate the country to French if the document is not in French. Use the historical spelling/names as written.
+        - NATIONALITY: Origin nationality is priority. Translate to French when needed. In the case of a naturalized citizen, indicated as such on the document, the original nationality should be listed first, with the change of nationality indicated in parentheses. Example: "Russe (naturalisée française)". "Réfugié russe" must be considered as a nationality for indexing purposes and different from "Russe".
         - GENDER: Use "H" for Man (Homme) or "F" for Woman (Femme).
         - FAMILY SITUATION: Normalize to one of these values when clearly supported by the document: "veuve", "veuf", "mariée", "marié", "célibataire", "divorcée", "divorcé". Otherwise use null.
         - PARTNER NAME: Use the field "partner_surname_firstname" only for the spouse/partner linked to the MAIN SUBJECT. Format it as "SURNAME Firstname". Do NOT confuse the spouse with parents, children, siblings, witnesses, or any other relatives.
         - DOCUMENT DATE: Format as DD/MM/YYYY. Usually found at the top right.
         - ADDRESS IN FRANCE: Normalize as: "N° de rue, appellation de la Rue, COMMUNE (département)". Translate to French format if applicable.
         - PROFESSION: Translate to French.
-        - PRODUCER: Entity signing the document (e.g. "Office Central des Réfugiés Russes"). Translate to French or use official French name if known.
+        - PRODUCER: Entity signing the document (e.g. "Office Central des Réfugiés Russes"). Only fill this field if the producer is explicitly mentioned as the issuer of the document and information is typed or printed. Do NOT fill this field with handwritten information.
         - LANGUAGE FIELD: Specify the source language of the document in French (e.g., "Russe", "Allemand", "Ukrainien").
         - FATHER NAME FOR FEMALE SUBJECTS (CRITICAL): If the main subject is a woman and only the father's first name is explicitly present, reconstruct the father's surname from the subject's MAIDEN NAME, never from her married name. Example: if the subject is "SMIRNOFF Anna", maiden name "IVANOFF", and the document only says father "Piotr", then father_name must be "IVANOFF Piotr", not "SMIRNOFF Piotr".
         - COMMENTS:
-            1. Summarize in french the main content of the document. Maximum length of 250 characters
-            2. Include titles of nobility, Julian dates mentions, or any relevant visible info.
+            1. Summarize in french the main content of the document. Maximum length of 250 characters. Indicate information visible on the document that do not correspond to the content of other Fields. 
+            2. Include titles of nobility, Julian dates mentions, or any relevant visible info. 
 
         Return a JSON ARRAY of objects. Each object represents one person to index.
         Format:
@@ -60,3 +60,4 @@ export function buildIndexingPrompt({ existingNames = [], previousData = [] } = 
 
         If a field is not found, use null. If only one person is present, return an array with one object.`;
 }
+

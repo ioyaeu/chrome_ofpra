@@ -744,7 +744,7 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
     fill("-nationalite", data.nationality);
     fill("-situationfamiliale", data.family_situation);
     fill("-conjointnomprenom", data.partner_surname_firstname);
-    fill("-datedocument", data.document_date);
+    //fill("-datedocument", data.document_date);
     fill("-perenomprenom", data.father_name);
     fill("-merenomprenom", data.mother_name);
     fill("-adresse", data.address);
