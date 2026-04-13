@@ -19,13 +19,26 @@
             label: "OpenAI",
             apiKeyLabel: "OpenAI API Key",
             apiKeyPlaceholder: "Enter your OpenAI API Key",
-            defaultModel: "gpt-4o",
-            implemented: false,
+            defaultModel: "gpt-5.4",
+            implemented: true,
             models: [
+                { id: "gpt-5.4", label: "GPT-5.4" },
+                { id: "gpt-5.4-mini", label: "GPT-5.4 mini" },
+                { id: "gpt-5.4-nano", label: "GPT-5.4 nano" },
+                { id: "gpt-5.2", label: "GPT-5.2" },
+                { id: "gpt-5.1", label: "GPT-5.1" },
+                { id: "gpt-5", label: "GPT-5" },
+                { id: "gpt-4.1", label: "GPT-4.1" },
                 { id: "gpt-4o", label: "GPT-4o" },
                 { id: "gpt-4o-mini", label: "GPT-4o mini" },
-                { id: "gpt-5.4", label: "GPT-5.4" },
-                { id: "gpt-5-mini", label: "GPT-5 mini" }
+                { id: "gpt-4.1-mini", label: "GPT-4.1 mini" },
+                { id: "gpt-4.1-nano", label: "GPT-4.1 nano" },
+                { id: "gpt-5-mini", label: "GPT-5 mini" },
+                { id: "gpt-5-nano", label: "GPT-5 nano" },
+                { id: "o3", label: "o3" },
+                { id: "o3-mini", label: "o3 mini" },
+                { id: "o1", label: "o1" },
+                { id: "o1-mini", label: "o1 mini" }
             ]
         },
         mistral: {

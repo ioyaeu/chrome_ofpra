@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OFPRA Auto-Index (Remote) ✨",
   "version": "1.0",
-  "description": "Automate OFPRA archival indexing using Gemini Vision.",
+  "description": "Automate OFPRA archival indexing using multiple vision providers.",
   "permissions": [
     "activeTab",
     "scripting",
