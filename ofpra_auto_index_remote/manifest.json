@@ -27,16 +27,23 @@
   "content_scripts": [
     {
       "matches": [
-        "https://archives.ofpra.gouv.fr/ark:/*",
-        "https://archives.ofpra.gouv.fr/archive/resultats/*",
-        "https://archives.ofpra.gouv.fr/archive/recherche/*"
+        "https://archives.ofpra.gouv.fr/*"
+      ],
+      "js": [
+        "theme-manager.js"
+      ],
+      "css": [
+        "inject.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://archives.ofpra.gouv.fr/*"
       ],
       "js": [
         "provider-config.js",
         "content.js"
-      ],
-      "css": [
-        "inject.css"
       ]
     }
   ],

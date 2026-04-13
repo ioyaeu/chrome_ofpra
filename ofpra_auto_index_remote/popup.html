@@ -3,21 +3,25 @@
 
 <head>
     <title>OFPRA Auto-Index</title>
+    <link rel="stylesheet" href="theme.css">
     <style>
         body {
             font-family: sans-serif;
             padding: 15px;
             width: 250px;
+            background-color: var(--ofpra-bg);
+            color: var(--ofpra-text);
+            transition: background-color 0.2s, color 0.2s;
         }
 
         h3 {
             margin-top: 0;
-            color: #0056b3;
+            color: var(--ofpra-primary);
         }
 
         p {
             font-size: 0.9em;
-            color: #555;
+            color: var(--ofpra-text-muted);
         }
 
         .btn {
@@ -25,11 +29,33 @@
             width: 100%;
             padding: 10px;
             text-align: center;
-            background: #0056b3;
+            background: var(--ofpra-primary);
             color: white;
             border-radius: 4px;
             text-decoration: none;
             margin-top: 10px;
+            border: none;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn:hover {
+            background: var(--ofpra-primary-dark);
+        }
+
+        .theme-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-top: 1px solid var(--ofpra-border);
+            margin-top: 15px;
+            padding-top: 15px;
+        }
+
+        .theme-toggle-label {
+            font-size: 0.85em;
+            font-weight: 600;
         }
     </style>
 </head>
@@ -38,6 +64,17 @@
     <h3>OFPRA Auto-Index ✨</h3>
     <p>Go to an OFPRA archive page to use the auto-indexing feature.</p>
     <a href="options.html" class="btn" target="_blank">Configure API Key</a>
+    
+    <div class="theme-controls">
+        <span class="theme-toggle-label">Night Mode</span>
+        <label class="theme-toggle">
+            <input type="checkbox" class="theme-toggle-checkbox" id="themeToggle">
+            <span class="theme-toggle-slider"></span>
+        </label>
+    </div>
 </body>
+
+<script src="theme-manager.js"></script>
+<script src="theme-toggle.js"></script>
 
 </html>

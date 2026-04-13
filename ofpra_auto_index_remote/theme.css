@@ -1,0 +1,89 @@
+:root {
+    --ofpra-primary: #164194;
+    --ofpra-primary-dark: #0f2f6d;
+    --ofpra-primary-light: #4069b3;
+    --ofpra-secondary: #18753c;
+    --ofpra-secondary-dark: #12592d;
+    --ofpra-bg: #ffffff;
+    --ofpra-text: #1d1d1b;
+    --ofpra-border: #cdcccc;
+    --ofpra-bg-light: #f1f4f9;
+    --ofpra-text-muted: #4f5b6b;
+    --ofpra-btn-disabled-bg: #b5bcc8;
+    --ofpra-focus-ring: rgba(22, 65, 148, 0.24);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --ofpra-primary: #513a7a;
+    --ofpra-primary-dark: #644a96;
+    --ofpra-primary-light: #7a63a9;
+    --ofpra-secondary: #6b5697;
+    --ofpra-secondary-dark: #7c66ab;
+    --ofpra-bg: #231c2f;
+    --ofpra-text: #ddd2ee;
+    --ofpra-border: #67597f;
+    --ofpra-bg-light: #3f384c;
+    --ofpra-text-muted: #bcaed2;
+    --ofpra-btn-disabled-bg: #4a3c61;
+    --ofpra-focus-ring: rgba(81, 58, 122, 0.34);
+}
+
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    opacity: 0.9;
+}
+
+.theme-toggle-label {
+    font-size: 12px;
+    font-weight: 600;
+    user-select: none;
+}
+
+.theme-toggle-checkbox {
+    display: none;
+}
+
+.theme-toggle-slider {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 36px;
+    height: 20px;
+    padding: 2px;
+    border: 1px solid var(--ofpra-border);
+    border-radius: 999px;
+    background-color: var(--ofpra-bg-light);
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+    flex-shrink: 0;
+}
+
+.theme-toggle-slider::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background-color: var(--ofpra-primary);
+    transition: transform 0.2s ease, background-color 0.2s ease;
+    transform: translateX(0);
+}
+
+.theme-toggle-checkbox:checked + .theme-toggle-slider {
+    background-color: var(--ofpra-primary-light);
+    border-color: var(--ofpra-primary);
+}
+
+.theme-toggle-checkbox:checked + .theme-toggle-slider::after {
+    background-color: #ffffff;
+    transform: translateX(16px);
+}

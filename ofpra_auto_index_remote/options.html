@@ -3,11 +3,19 @@
 
 <head>
     <title>OFPRA Auto-Index Options</title>
+    <link rel="stylesheet" href="theme.css">
     <style>
         body {
             font-family: sans-serif;
             padding: 20px;
             width: 400px;
+            background-color: var(--ofpra-bg);
+            color: var(--ofpra-text);
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        h1 {
+            color: var(--ofpra-primary);
         }
 
         .field {
@@ -18,12 +26,18 @@
             display: block;
             margin-bottom: 5px;
             font-weight: bold;
+            color: var(--ofpra-text);
         }
 
         input[type="password"] {
             width: 100%;
             padding: 8px;
             box-sizing: border-box;
+            background-color: var(--ofpra-bg-light);
+            color: var(--ofpra-text);
+            border: 1px solid var(--ofpra-border);
+            border-radius: 4px;
+            transition: border-color 0.2s;
         }
 
         input[type="text"],
@@ -31,19 +45,32 @@
             width: 100%;
             padding: 8px;
             box-sizing: border-box;
+            background-color: var(--ofpra-bg-light);
+            color: var(--ofpra-text);
+            border: 1px solid var(--ofpra-border);
+            border-radius: 4px;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        select:focus {
+            border-color: var(--ofpra-primary);
+            outline: none;
         }
 
         button {
             padding: 10px 15px;
-            background: #0056b3;
+            background: var(--ofpra-primary);
             color: white;
             border: none;
             border-radius: 4px;
             cursor: pointer;
+            transition: background 0.2s;
         }
 
         button:hover {
-            background: #004494;
+            background: var(--ofpra-primary-dark);
         }
 
         .status {
@@ -55,7 +82,22 @@
         .hint {
             margin-top: 6px;
             font-size: 0.9em;
-            color: #666;
+            color: var(--ofpra-text-muted);
+        }
+
+        .theme-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-top: 1px solid var(--ofpra-border);
+            margin-top: 20px;
+            padding-top: 20px;
+        }
+
+        .theme-toggle-label {
+            font-size: 0.9em;
+            font-weight: 600;
         }
     </style>
 </head>
@@ -80,10 +122,21 @@
         <input type="text" id="customModel" placeholder="Enter an explicit model ID">
     </div>
     <button id="save">Save Settings</button>
-    <button id="test" style="background: #28a745; margin-left: 10px;">Test Connection</button>
+    <button id="test" style="background: var(--ofpra-secondary); margin-left: 10px;">Test Connection</button>
     <div id="status" class="status"></div>
+
+    <div class="theme-controls">
+        <span class="theme-toggle-label">Night Mode</span>
+        <label class="theme-toggle">
+            <input type="checkbox" class="theme-toggle-checkbox" id="themeToggle">
+            <span class="theme-toggle-slider"></span>
+        </label>
+    </div>
+
+    <script src="theme-manager.js"></script>
     <script src="provider-config.js"></script>
     <script src="options.js"></script>
+    <script src="theme-toggle.js"></script>
 </body>
 
 </html>

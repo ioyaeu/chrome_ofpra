@@ -1,64 +1,493 @@
+:root {
+    --ofpra-primary: #164194;
+    --ofpra-primary-dark: #0f2f6d;
+    --ofpra-primary-light: #4069b3;
+    --ofpra-secondary: #18753c;
+    --ofpra-secondary-dark: #12592d;
+    --ofpra-bg: #ffffff;
+    --ofpra-text: #1d1d1b;
+    --ofpra-border: #cdcccc;
+    --ofpra-bg-light: #f1f4f9;
+    --ofpra-text-muted: #4f5b6b;
+    --ofpra-btn-disabled-bg: #b5bcc8;
+    --ofpra-focus-ring: rgba(22, 65, 148, 0.24);
+    --ofpra-surface-strong: #eef2f7;
+    --ofpra-row-active-bg: rgba(22, 65, 148, 0.12);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --theme-aubergine-950: #1b1624 !important;
+    --theme-aubergine-900: #231c2f !important;
+    --theme-aubergine-800: #2d243a !important;
+    --theme-aubergine-700: #3f384c !important;
+    --theme-violet-600: #513a7a !important;
+    --theme-violet-500: #644a96 !important;
+    --theme-violet-400: #7a63a9 !important;
+    --theme-violet-300: #9a86c3 !important;
+    --theme-lavender-100: #f1ebfa !important;
+    --theme-lavender-200: #ddd2ee !important;
+    --theme-lavender-300: #bcaed2 !important;
+    --theme-lavender-400: #8f80a8 !important;
+    --theme-border: #67597f !important;
+
+    --font-system: sans-serif !important;
+    --font-1-light: "mariannelight", var(--font-system) !important;
+    --font-1-thin: "mariannethin", var(--font-system) !important;
+    --font-1-regular: "marianneregular", var(--font-system) !important;
+    --font-1-medium: "mariannemedium", var(--font-system) !important;
+    --font-1-bold: "mariannebold", var(--font-system) !important;
+    --font-1-extrabold: "marianneextrabold", var(--font-system) !important;
+    --color-black-dark: var(--theme-lavender-100) !important;
+    --color-black-medium: var(--theme-lavender-200) !important;
+    --color-black: var(--color-black-medium) !important;
+    --color-white: var(--theme-aubergine-900) !important;
+    --color-red: #ff6b6b !important;
+    --color-blue-dark: var(--theme-violet-500) !important;
+    --color-blue-hover: var(--theme-violet-400) !important;
+    --color-blue-medium: var(--theme-violet-600) !important;
+    --color-blue-light: #342a44 !important;
+    --color-blue-light-1: #3b304c !important;
+    --color-blue-light-extra: #2a2237 !important;
+    --color-blue-light-extra-1: #31283f !important;
+    --color-grey: #463a56 !important;
+    --color-rouille: #ff7c6d !important;
+    --color-beige: #291f31 !important;
+    --color-gallery: #251f31 !important;
+    --color-desert-storm: #2b2436 !important;
+    --color-silver: #7c6c94 !important;
+    --color-alto: #544866 !important;
+    --color-pacific: #9f8ad2 !important;
+    --color-lochmara: var(--color-blue-dark) !important;
+    --color-orient: var(--color-blue-dark) !important;
+    --color-astronaut-blue: var(--color-blue-dark) !important;
+    --color-glacier: var(--color-blue-medium) !important;
+    --color-river-bed: var(--color-blue-medium) !important;
+    --color-outer-space: var(--color-blue-medium) !important;
+    --color-puerto-rico: var(--color-rouille) !important;
+    --color-surfie-green: var(--color-rouille) !important;
+    --color-pine-glade: var(--color-rouille) !important;
+    --color-citron: var(--color-rouille) !important;
+    --color-christi: var(--color-rouille) !important;
+    --color-mark: #5d5400 !important;
+    --color-text-red: #ff8a8f !important;
+    --color-alert-success: #4fcf8d !important;
+    --color-alert-warning: #ff9b54 !important;
+    --color-alert-error: #ff6b6b !important;
+    --color-alert-info: #78b8ff !important;
+    --color-field-valid-rgba: rgba(79, 207, 141, 0.14) !important;
+    --color-field-invalid-rgba: rgba(255, 107, 107, 0.16) !important;
+    --color-bg-bandeau: var(--theme-aubergine-800) !important;
+    --color-bg-bandeau-adBlock: var(--color-alert-error) !important;
+    --color-bg-header-sup: var(--theme-aubergine-950) !important;
+    --color-bg-header: var(--theme-aubergine-900) !important;
+    --color-bg-header-user: var(--theme-aubergine-900) !important;
+    --color-bg-field-header: var(--theme-aubergine-800) !important;
+    --color-bg-header-search: var(--theme-violet-600) !important;
+    --color-bg-header-search-hover: var(--theme-violet-500) !important;
+    --color-bg-menu-lang: #352a4f !important;
+    --color-bg-menu-lang-active: var(--theme-aubergine-900) !important;
+    --color-bg-menu-toggle: var(--theme-aubergine-900) !important;
+    --color-bg-menu-toggle-bar: var(--theme-lavender-100) !important;
+    --color-bg-main-nav: var(--theme-aubergine-900) !important;
+    --color-bg-sub-nav-opened: var(--theme-aubergine-700) !important;
+    --color-bg-footer: var(--theme-aubergine-900) !important;
+    --color-bg-footer-reseaux: var(--theme-aubergine-800) !important;
+    --color-bg-bloc-rouge: #4b2237 !important;
+    --color-bg-bloc-beige: #2a2234 !important;
+    --color-bg-a-active: #352b45 !important;
+    --color-bg-body: var(--theme-aubergine-900) !important;
+    --color-bg-retour-top: rgba(35, 28, 47, 0.86) !important;
+    --color-bg-share: var(--theme-aubergine-800) !important;
+    --color-bg-col-gauche: var(--theme-aubergine-900) !important;
+    --color-bg-aside-color1: var(--theme-aubergine-900) !important;
+    --color-bg-aside-color2: var(--theme-aubergine-800) !important;
+    --color-bg-blocs: #2b2337 !important;
+    --color-bg-selection: #a58dd4 !important;
+    --color-bg-transcription: var(--theme-aubergine-900) !important;
+    --color-bg-facets: transparent !important;
+    --color-bg-facets-hover: #372c48 !important;
+    --color-bg-facets-page: var(--theme-aubergine-800) !important;
+    --color-bg-facets-page-hover: var(--theme-violet-500) !important;
+    --color-bg-facets-page-current: var(--color-bg-facets-page-hover) !important;
+    --color-bg-niveau-hierarchie: #342a44 !important;
+    --color-bg-nombre-reponses: var(--theme-violet-500) !important;
+    --color-bg-pyjama: rgba(255, 255, 255, 0.06) !important;
+    --color-bg-onglets-a: var(--theme-aubergine-800) !important;
+    --color-bg-onglets-a-hover: #3a304a !important;
+    --color-bg-onglets-a-actif: var(--theme-aubergine-700) !important;
+    --color-bg-btn: var(--theme-violet-600) !important;
+    --color-bg-btn-hover: var(--theme-violet-500) !important;
+    --color-bg-btn-submit: var(--color-bg-btn) !important;
+    --color-bg-btn-cancel: #362d45 !important;
+    --color-bg-btn-cancel-hover: #47395b !important;
+    --color-bg-btn-liste: #3b304c !important;
+    --color-bg-btn-liste-hover: #4a3c61 !important;
+    --color-bg-legend-copyright-img: #2b2336 !important;
+    --color-bg-docs: var(--theme-aubergine-900) !important;
+    --color-bg-thead: transparent !important;
+    --color-bg-thead-th: transparent !important;
+    --color-bg-thead-td: transparent !important;
+    --color-bg-tbody: transparent !important;
+    --color-bg-tbody-th: transparent !important;
+    --color-bg-tbody-tr: transparent !important;
+    --color-border-bandeau: #544766 !important;
+    --color-border-menu-lang: #63537b !important;
+    --color-border-menu-lang-active: #7f6a9b !important;
+    --color-border-field-header: #5b4d72 !important;
+    --color-border-footer: #4b3f5f !important;
+    --color-border-btn: var(--theme-violet-500) !important;
+    --color-border-btn-hover: var(--theme-violet-400) !important;
+    --color-border-btn-cancel: #6c5b82 !important;
+    --color-border-btn-cancel-hover: #84709c !important;
+    --color-border-btn-liste: #6c5b82 !important;
+    --color-border-btn-liste-hover: #84709c !important;
+    --color-border-tags-classeur: #9e88ca !important;
+    --color-border-field: var(--theme-border) !important;
+    --color-border-field-archives: var(--color-border-field) !important;
+    --color-border-onglets-ul: #5a4d6d !important;
+    --color-border-facets: transparent !important;
+    --color-border-facets-hover: #5a4d6d !important;
+    --color-border-onglets-a: transparent !important;
+    --color-border-onglets-a-hover: #6c5b82 !important;
+    --color-border-onglets-a-actif: #84709c !important;
+    --color-border-bottom-thead-tr: #544766 !important;
+    --color-border-bottom-thead-th: var(--color-border-bottom-thead-tr) !important;
+    --color-border-bottom-tbody: #433755 !important;
+    --color-border-bottom-tbody-th: var(--color-border-bottom-thead-tr) !important;
+    --color-border-bottom-tbody-tr: var(--color-border-bottom-tbody) !important;
+    --color-text-bandeau: var(--theme-lavender-200) !important;
+    --color-text-bandeau-adBlock: var(--theme-lavender-100) !important;
+    --color-text-header-sup: var(--theme-lavender-100) !important;
+    --color-text-header: var(--theme-lavender-200) !important;
+    --color-text-menu-lang: var(--theme-lavender-100) !important;
+    --color-text-menu-lang-active: var(--theme-lavender-200) !important;
+    --color-text-footer: var(--theme-lavender-300) !important;
+    --color-text-btn: var(--theme-lavender-100) !important;
+    --color-text-btn-cancel: var(--theme-lavender-200) !important;
+    --color-text-btn-hover: var(--theme-lavender-100) !important;
+    --color-text-btn-cancel-hover: var(--theme-lavender-100) !important;
+    --color-text-btn-liste: var(--theme-lavender-100) !important;
+    --color-text-btn-liste-hover: var(--theme-lavender-100) !important;
+    --color-text-legend-copyright-img: var(--theme-lavender-300) !important;
+    --color-text-docs: var(--theme-lavender-200) !important;
+    --color-text-legend-copyright-docs: var(--theme-lavender-300) !important;
+    --color-text-share: #b39cd8 !important;
+    --color-text-aside-color1: var(--theme-lavender-200) !important;
+    --color-text-aside-color2: var(--theme-lavender-100) !important;
+    --color-text-selection: #20182d !important;
+    --color-text-transcription: var(--theme-lavender-200) !important;
+    --color-text-asterisque-form: #ff8a8f !important;
+    --color-text-accentcolor: var(--theme-violet-300) !important;
+    --color-text-facets: var(--theme-lavender-200) !important;
+    --color-text-facets-hover: var(--theme-lavender-100) !important;
+    --color-text-facets-page: var(--theme-lavender-200) !important;
+    --color-text-facets-page-hover: var(--theme-lavender-100) !important;
+    --color-text-facets-page-current: var(--color-text-facets-page-hover) !important;
+    --color-text-inventaire-pertinant-current: #c5b3e8 !important;
+    --color-text-nombre-reponses: var(--theme-lavender-100) !important;
+    --color-text-legend: #d9cdf3 !important;
+    --color-text-legend-archives: #d9cdf3 !important;
+    --color-text-label: var(--theme-lavender-200) !important;
+    --color-text-label-archives: var(--theme-lavender-200) !important;
+    --color-text-onglets-a: #d0c0ec !important;
+    --color-text-onglets-a-hover: #ede5fa !important;
+    --color-text-onglets-a-actif: var(--theme-lavender-100) !important;
+    --color-text-onglets-nbr-reponses: #d7cbe8 !important;
+    --color-text-onglets-nbr-reponses-hover: #ede5fa !important;
+    --color-text-onglets-nbr-reponses-actif: var(--theme-lavender-100) !important;
+    --color-text-thead-th: #ff9c8f !important;
+    --color-text-tbody-th: var(--color-text-thead-th) !important;
+    --color-icon-header-search: #08101b !important;
+    --color-icon-header-search-hover: #08101b !important;
+    --color-icon-header-user: #c5b3e8 !important;
+    --color-icon-fleche-top: var(--theme-lavender-100) !important;
+    --color-icon-share: #c5b3e8 !important;
+    --color-icon-search-action-media: var(--theme-lavender-200) !important;
+    --color-icon-form-disclosure: var(--theme-lavender-100) !important;
+    --color-icon-form-disclosure-hover: var(--theme-lavender-100) !important;
+    --color-icone-action-notice: #ff7c6d !important;
+    --color-logo-footer-2: var(--theme-lavender-200) !important;
+
+    --ofpra-primary: var(--color-bg-btn) !important;
+    --ofpra-primary-dark: var(--color-bg-btn-hover) !important;
+    --ofpra-primary-light: var(--color-blue-dark) !important;
+    --ofpra-secondary: #6b5697 !important;
+    --ofpra-secondary-dark: #7c66ab !important;
+    --ofpra-bg: var(--color-bg-body) !important;
+    --ofpra-text: var(--color-text-header) !important;
+    --ofpra-border: var(--color-border-field) !important;
+    --ofpra-bg-light: var(--color-bg-field-header) !important;
+    --ofpra-text-muted: var(--theme-lavender-300) !important;
+    --ofpra-btn-disabled-bg: #4a3c61 !important;
+    --ofpra-focus-ring: rgba(81, 58, 122, 0.34) !important;
+    --ofpra-surface-strong: var(--theme-aubergine-700) !important;
+    --ofpra-row-active-bg: rgba(81, 58, 122, 0.22) !important;
+
+    --monocle-blackColor: var(--theme-aubergine-950) !important;
+    --monocle-blackLightColor: var(--theme-aubergine-900) !important;
+    --monocle-whiteColor: var(--theme-lavender-100) !important;
+    --monocle-grayColor: var(--theme-lavender-400) !important;
+    --monocle-grayMidColor: #75658e !important;
+    --monocle-grayDarkColor: var(--theme-aubergine-700) !important;
+    --monocle-grayDarkerColor: var(--theme-aubergine-950) !important;
+    --monocle-grayLightColor: var(--theme-border) !important;
+    --monocle-grayLighterColor: var(--theme-lavender-100) !important;
+    --monocle-themeColor: var(--ofpra-primary) !important;
+    --monocle-themeAlphaColor: rgba(81, 58, 122, 0.22) !important;
+    --monocle-themeDarkColor: var(--ofpra-primary-dark) !important;
+    --monocle-themeDarkerColor: #433061 !important;
+    --monocle-themeDesaturatedColor: #8875a6 !important;
+    --monocle-themeLightColor: var(--ofpra-primary-light) !important;
+    --monocle-blueColor: #8b73bf !important;
+    --monocle-blueDarkColor: #6c56a0 !important;
+    --monocle-blueDarkerColor: #513a7a !important;
+    --monocle-blueComplementaryColor: var(--theme-lavender-100) !important;
+    --monocle-greenColor: #4fcf8d !important;
+    --monocle-greenDarkColor: #37a76c !important;
+    --monocle-greenDarkerColor: #25714a !important;
+    --monocle-greenComplementaryColor: #08140d !important;
+    --monocle-redColor: #ff6b6b !important;
+    --monocle-redDarkColor: #e25555 !important;
+    --monocle-redDarkerColor: #b73f3f !important;
+    --monocle-redComplementaryColor: #fff1f1 !important;
+    --monocle-orangeColor: #ff9b54 !important;
+    --monocle-orangeDarkColor: #e27f3c !important;
+    --monocle-orangeDarkerColor: #b7642e !important;
+    --monocle-orangeComplementaryColor: #1a1108 !important;
+    --monocle-yellowColor: #d9b84f !important;
+    --monocle-yellowDesaturatedColor: #958a61 !important;
+    --monocle-infoColor: var(--monocle-blueColor) !important;
+    --monocle-infoComplementaryColor: var(--monocle-blueComplementaryColor) !important;
+    --monocle-infoButtonColor: var(--monocle-blueDarkerColor) !important;
+    --monocle-infoButtonComplementaryColor: var(--monocle-whiteColor) !important;
+    --monocle-infoButtonFocusColor: var(--monocle-blueDarkColor) !important;
+    --monocle-infoButtonActiveColor: var(--monocle-infoColor) !important;
+    --monocle-successColor: var(--monocle-greenColor) !important;
+    --monocle-successComplementaryColor: var(--monocle-greenComplementaryColor) !important;
+    --monocle-successButtonColor: var(--monocle-greenDarkerColor) !important;
+    --monocle-successButtonComplementaryColor: var(--monocle-whiteColor) !important;
+    --monocle-successButtonFocusColor: var(--monocle-greenDarkColor) !important;
+    --monocle-successButtonActiveColor: var(--monocle-successColor) !important;
+    --monocle-warningColor: var(--monocle-orangeColor) !important;
+    --monocle-warningComplementaryColor: var(--monocle-orangeComplementaryColor) !important;
+    --monocle-warningButtonColor: var(--monocle-orangeDarkerColor) !important;
+    --monocle-warningButtonComplementaryColor: var(--monocle-whiteColor) !important;
+    --monocle-warningButtonFocusColor: var(--monocle-orangeDarkColor) !important;
+    --monocle-warningButtonActiveColor: var(--monocle-warningColor) !important;
+    --monocle-errorColor: var(--monocle-redColor) !important;
+    --monocle-errorComplementaryColor: var(--monocle-redComplementaryColor) !important;
+    --monocle-errorButtonColor: var(--monocle-redDarkerColor) !important;
+    --monocle-errorButtonComplementaryColor: var(--monocle-whiteColor) !important;
+    --monocle-errorButtonFocusColor: var(--monocle-redDarkColor) !important;
+    --monocle-errorButtonActiveColor: var(--monocle-errorColor) !important;
+    --monocle-uiColor: var(--theme-aubergine-900) !important;
+    --monocle-uiContentColor: var(--theme-aubergine-800) !important;
+    --monocle-uiAccentColor: var(--theme-aubergine-700) !important;
+    --monocle-uiComplementaryColor: var(--theme-lavender-200) !important;
+    --monocle-uiComplementaryMutedColor: var(--theme-lavender-300) !important;
+    --monocle-linkColor: var(--ofpra-primary) !important;
+    --monocle-drawingBorderColor: var(--monocle-themeColor) !important;
+    --monocle-drawingBackgroundColor: var(--monocle-themeAlphaColor) !important;
+    --monocle-buttonColor: var(--theme-aubergine-700) !important;
+    --monocle-buttonComplementaryColor: var(--theme-lavender-100) !important;
+    --monocle-buttonComplementaryMutedColor: var(--theme-lavender-100) !important;
+    --monocle-buttonFocusColor: var(--monocle-themeDarkColor) !important;
+    --monocle-buttonActiveColor: var(--monocle-themeColor) !important;
+    --monocle-buttonActiveComplementaryMutedColor: var(--theme-lavender-100) !important;
+    --monocle-buttonDisabledColor: #3f334f !important;
+    --monocle-buttonDisabledComplementaryColor: #8c7aa5 !important;
+    --monocle-sliderActiveColor: var(--monocle-themeColor) !important;
+    --monocle-sliderInactiveColor: #6f5d89 !important;
+}
+
+:root[data-theme="dark"] .arc_vignette_img {
+    background: none !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar,
+:root[data-theme="dark"] .monocle-Toolbar--row,
+:root[data-theme="dark"] .monocle-TabBar,
+:root[data-theme="dark"] .monocle-TabPanel-header {
+    --monocle-grayLighterColor: var(--theme-lavender-100) !important;
+    --monocle-uiComplementaryColor: var(--theme-lavender-100) !important;
+    --monocle-uiComplementaryMutedColor: var(--theme-lavender-300) !important;
+    --monocle-buttonComplementaryColor: var(--theme-lavender-100) !important;
+    background-color: var(--monocle-uiColor) !important;
+    color: var(--monocle-uiComplementaryColor) !important;
+    border-color: var(--ofpra-border) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button,
+:root[data-theme="dark"] .monocle-Toolbar button.monocle-Button,
+:root[data-theme="dark"] .monocle-Toolbar [role="button"],
+:root[data-theme="dark"] .monocle-TabBar .monocle-Button,
+:root[data-theme="dark"] .monocle-TabPanel-header .monocle-Button {
+    background-color: var(--monocle-buttonColor) !important;
+    color: var(--monocle-buttonComplementaryColor) !important;
+    border-color: var(--ofpra-border) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button:hover,
+:root[data-theme="dark"] .monocle-Toolbar button.monocle-Button:hover,
+:root[data-theme="dark"] .monocle-Toolbar [role="button"]:hover,
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button:focus,
+:root[data-theme="dark"] .monocle-TabBar .monocle-Button:hover,
+:root[data-theme="dark"] .monocle-TabPanel-header .monocle-Button:hover {
+    background-color: var(--monocle-buttonFocusColor) !important;
+    color: var(--monocle-buttonComplementaryColor) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button--primary,
+:root[data-theme="dark"] .monocle-TabBar .monocle-Button--primary,
+:root[data-theme="dark"] .monocle-TabPanel-header .monocle-Button--primary {
+    background-color: var(--monocle-buttonActiveColor) !important;
+    color: var(--monocle-buttonComplementaryColor) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button svg,
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button i,
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Button [class*="Icon"],
+:root[data-theme="dark"] .monocle-TabBar .monocle-Button svg,
+:root[data-theme="dark"] .monocle-TabPanel-header .monocle-Button svg {
+    color: var(--monocle-buttonComplementaryColor) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar .monocle-title,
+:root[data-theme="dark"] .monocle-Toolbar .monocle-Title,
+:root[data-theme="dark"] .monocle-Toolbar [class*="title"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="Title"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="counter"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="Counter"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="pagination"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="Pagination"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="page"],
+:root[data-theme="dark"] .monocle-Toolbar [class*="Page"] {
+    color: var(--monocle-whiteColor) !important;
+}
+
+:root[data-theme="dark"] .monocle-Toolbar select,
+:root[data-theme="dark"] .monocle-Toolbar option,
+:root[data-theme="dark"] .monocle-Toolbar .gemini-model-selector,
+:root[data-theme="dark"] .monocle-Toolbar .rea11y-Field-input,
+:root[data-theme="dark"] .monocle-Toolbar input,
+:root[data-theme="dark"] .monocle-Toolbar textarea {
+    background-color: var(--ofpra-bg-light) !important;
+    color: var(--ofpra-text) !important;
+    border-color: var(--ofpra-border) !important;
+}
+
 .gemini-auto-index-btn {
-    background-color: #0056b3;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    padding: 2px 10px;
-    margin-left: 10px;
-    cursor: pointer;
-    font-weight: bold;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 30px;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 12px;
+    margin-left: 10px;
+    border: 1px solid var(--ofpra-primary);
+    border-radius: 6px;
+    background-color: var(--ofpra-primary);
+    color: #ffffff;
+    cursor: pointer;
     font-size: 13px;
-    transition: background 0.2s;
+    font-weight: 700;
+    line-height: 1;
+    transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
 }
 
 .gemini-auto-index-btn:hover {
-    background-color: #004494;
+    background-color: var(--ofpra-primary-dark);
+    border-color: var(--ofpra-primary-dark);
 }
 
 .gemini-auto-index-btn:disabled {
-    background-color: #ccc;
+    background-color: var(--ofpra-btn-disabled-bg);
+    border-color: var(--ofpra-btn-disabled-bg);
     cursor: wait;
+    transform: none;
+}
+
+.gemini-auto-index-btn.secondary {
+    background-color: var(--ofpra-secondary);
+    border-color: var(--ofpra-secondary);
+}
+
+.gemini-auto-index-btn.secondary:hover {
+    background-color: var(--ofpra-secondary-dark);
+    border-color: var(--ofpra-secondary-dark);
+}
+
+.gemini-auto-index-btn.training {
+    background-color: var(--ofpra-surface-strong);
+    border-color: var(--ofpra-border);
+    color: var(--ofpra-text);
+}
+
+.gemini-auto-index-btn.training:hover {
+    background-color: var(--ofpra-bg-light);
+    border-color: var(--ofpra-primary);
+    color: var(--ofpra-text);
+}
+
+.gemini-auto-index-btn.tertiary {
+    background-color: transparent;
+    border-color: var(--ofpra-primary);
+    color: var(--ofpra-primary);
+}
+
+.gemini-auto-index-btn.tertiary:hover {
+    background-color: var(--ofpra-surface-strong);
+}
+
+.gemini-auto-index-btn.pill {
+    padding: 8px 15px;
+    margin-left: 20px;
+    border-radius: 999px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
 }
 
 .gemini-model-selector {
-    background-color: #f8f9fa;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    padding: 0 5px;
     height: 30px;
-    font-size: 12px;
-    color: #495057;
     margin-left: 10px;
-    cursor: pointer;
+    padding: 0 8px;
+    border: 1px solid var(--ofpra-border);
+    border-radius: 6px;
+    background-color: var(--ofpra-bg-light);
+    color: var(--ofpra-text);
+    font-size: 12px;
     font-weight: 500;
+    cursor: pointer;
 }
 
 .gemini-model-selector:focus {
-    border-color: #0056b3;
     outline: none;
+    border-color: var(--ofpra-primary);
+    box-shadow: 0 0 0 3px var(--ofpra-focus-ring);
 }
 
 .monocle-App select.gemini-model-selector {
     font-size: small;
 }
 
-.gemini-auto-index-btn.secondary {
-    background-color: #28a745;
-    /* Green for alternative path */
+.gemini-training-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 15px;
+    padding-left: 10px;
+    border-left: 1px solid var(--ofpra-border);
 }
 
-.gemini-auto-index-btn.secondary:hover {
-    background-color: #218838;
+.gemini-search-row-active {
+    background-color: var(--ofpra-row-active-bg);
 }
 
 .gemini-loading-spinner {
     width: 14px;
     height: 14px;
-    border: 2px solid white;
+    border: 2px solid #ffffff;
     border-top: 2px solid transparent;
     border-radius: 50%;
     animation: gemini-spin 1s linear infinite;

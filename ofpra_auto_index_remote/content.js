@@ -184,30 +184,24 @@ async function injectButton() {
 
     // 4. LLM Training Data Collection
     const trainingContainer = document.createElement('div');
-    trainingContainer.style.display = 'inline-flex';
-    trainingContainer.style.alignItems = 'center';
-    trainingContainer.style.marginLeft = '15px';
-    trainingContainer.style.borderLeft = '1px solid #ccc';
-    trainingContainer.style.paddingLeft = '10px';
+    trainingContainer.className = 'gemini-training-actions';
 
     const btnSaveTraining = document.createElement('button');
     btnSaveTraining.type = 'button';
     btnSaveTraining.id = 'gemini-save-training-btn';
-    btnSaveTraining.className = 'gemini-auto-index-btn';
+    btnSaveTraining.className = 'gemini-auto-index-btn training';
     btnSaveTraining.innerHTML = '🎓 Save for Training';
     btnSaveTraining.title = 'Scrape current form data and HD image URL as Ground Truth';
     btnSaveTraining.style.marginLeft = '5px';
-    btnSaveTraining.style.backgroundColor = '#005bea'; // Distinct blue
     btnSaveTraining.onclick = saveGroundTruthForTraining;
 
     const btnExportTraining = document.createElement('button');
     btnExportTraining.type = 'button';
     btnExportTraining.id = 'gemini-export-training-btn';
-    btnExportTraining.className = 'gemini-auto-index-btn';
+    btnExportTraining.className = 'gemini-auto-index-btn tertiary';
     btnExportTraining.innerHTML = '📦 Export (0)';
     btnExportTraining.title = 'Download dataset as JSONL';
     btnExportTraining.style.marginLeft = '5px';
-    btnExportTraining.style.backgroundColor = '#00c6fb'; // Lighter blue
     btnExportTraining.onclick = exportTrainingDataset;
 
     trainingContainer.appendChild(btnSaveTraining);
@@ -239,18 +233,9 @@ async function injectSearchResultsBatchButton() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'gemini-search-batch-btn';
-    btn.className = 'gemini-auto-index-btn'; // Reusing style
+    btn.className = 'gemini-auto-index-btn pill';
     btn.innerHTML = '⚡ Ouvrir 25 documents';
     btn.title = 'Ouvrir les 25 documents de cette page séquentiellement';
-    btn.style.marginLeft = '20px';
-    btn.style.padding = '8px 15px';
-    btn.style.backgroundColor = '#6200ee';
-    btn.style.color = 'white';
-    btn.style.borderRadius = '20px';
-    btn.style.border = 'none';
-    btn.style.cursor = 'pointer';
-    btn.style.fontWeight = 'bold';
-    btn.style.boxShadow = '0 2px 5px rgba(0,0,0,0.2)';
 
     btn.onclick = startSearchResultsBatchOpen;
 
@@ -298,7 +283,7 @@ async function startSearchResultsBatchOpen() {
 
         // Highlight the row currently being opened
         const row = link.closest('div.arc_resultat, tr');
-        if (row) row.style.backgroundColor = 'rgba(98, 0, 238, 0.1)';
+        if (row) row.classList.add('gemini-search-row-active');
 
         window.open(link.href, '_blank');
 
@@ -307,12 +292,14 @@ async function startSearchResultsBatchOpen() {
     }
 
     btn.innerHTML = '✅ Ouverture terminée';
-    btn.style.backgroundColor = '#4caf50';
+    btn.classList.add('secondary');
+    btn.classList.remove('pill');
     setTimeout(() => {
         btn.disabled = false;
         btn.style.opacity = '1';
         btn.innerHTML = '⚡ Ouvrir 25 documents';
-        btn.style.backgroundColor = '#6200ee';
+        btn.classList.remove('secondary');
+        btn.classList.add('pill');
     }, 5000);
 }
 

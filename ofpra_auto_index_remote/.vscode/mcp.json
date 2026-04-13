@@ -1,0 +1,19 @@
+{
+  "servers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest"],
+      "env": {
+        "HOME": "/tmp/chrome-devtools-mcp-home",
+        "npm_config_cache": "/tmp/chrome-devtools-mcp-npm-cache"
+      }
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest"],
+      "env": {
+        "HOME": "/tmp/playwright-mcp-home"
+      }
+    }
+  }
+}
