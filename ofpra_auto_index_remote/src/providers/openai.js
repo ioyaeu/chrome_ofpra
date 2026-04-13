@@ -10,28 +10,36 @@ function buildNullableStringSchema(description) {
     };
 }
 
+function buildNullableEnumSchema(values, description) {
+    return {
+        type: ["string", "null"],
+        enum: [...values, null],
+        description
+    };
+}
+
 function buildPersonSchema() {
     return {
         type: "object",
         additionalProperties: false,
         required: INDEXING_FIELDS,
         properties: {
-            surname_firstname: buildNullableStringSchema("Formatted as SURNAME Firstname."),
-            maiden_name: buildNullableStringSchema("Surname only, in uppercase when available."),
-            birth_date: buildNullableStringSchema("Birth date formatted as DD/MM/YYYY or 'en YYYY'."),
-            birth_place: buildNullableStringSchema("Birth place formatted as City (Country)."),
-            nationality: buildNullableStringSchema("Nationality in French."),
-            gender: buildNullableStringSchema("H or F."),
-            family_situation: buildNullableStringSchema("One of: veuve, veuf, mariée, marié, célibataire, divorcée, divorcé."),
-            partner_surname_firstname: buildNullableStringSchema("Spouse name only, formatted as SURNAME Firstname."),
-            document_date: buildNullableStringSchema("Document date formatted as DD/MM/YYYY."),
+            surname_firstname: buildNullableStringSchema("Main subject or related person, formatted as SURNAME Firstname."),
+            maiden_name: buildNullableStringSchema("For married women, extract the maiden name (nom de jeune fille) separately. SURNAME only, in ALL CAPS. Do not fill if name and maiden name are identical. Do not fill with her mother's maiden name."),
+            birth_date: buildNullableStringSchema("Birth date. Use DD/MM/YYYY, or 'en YYYY' if only the year is visible."),
+            birth_place: buildNullableStringSchema("Birth place as written, usually City (Country). Keep historical spelling."),
+            nationality: buildNullableStringSchema("Origin nationality is priority. Translate to French when needed. In the case of a naturalized citizen, indicated as such on the document, the original nationality should be listed first, with the change of nationality indicated in parentheses. Example: 'Russe (naturalisée française)'. 'Réfugié russe' must be considered as a nationality for indexing purposes and different from 'Russe'."),
+            gender: buildNullableEnumSchema(["H", "F"], "Use H for Man (homme) and F for Woman (femme)."),
+            family_situation: buildNullableEnumSchema(["veuve", "veuf", "mariée", "marié", "célibataire", "divorcée", "divorcé"], "Normalized family status when clearly supported by the document."),
+            partner_surname_firstname: buildNullableStringSchema("Use the field 'partner_surname_firstname' only for the spouse/partner linked to the MAIN SUBJECT. Format it as 'SURNAME Firstname'. Do NOT confuse the spouse with parents, children, siblings, witnesses, or any other relatives."),
+            document_date: buildNullableStringSchema("Document date, usually at the top right. Format as DD/MM/YYYY."),
             father_name: buildNullableStringSchema("Father name formatted as SURNAME Firstname."),
-            mother_name: buildNullableStringSchema("Mother name formatted as SURNAME Firstname."),
-            address: buildNullableStringSchema("Normalized French address."),
-            profession: buildNullableStringSchema("Profession in French."),
-            producer: buildNullableStringSchema("Document producer in French."),
-            language: buildNullableStringSchema("Document language in French."),
-            comments: buildNullableStringSchema("French summary and useful indexing comments.")
+            mother_name: buildNullableStringSchema("Mother name formatted as Mother's MAIDEN_NAME Firstname when possible and SURNAME Firstname as a Fallback."),
+            address: buildNullableStringSchema("Address in France normalized to French order and style."),
+            profession: buildNullableStringSchema("Profession translated to French."),
+            producer: buildNullableStringSchema("Issuer or signing entity explicitly typed or printed on the document. Exclude handwritten issuer"),
+            language: buildNullableStringSchema("Source language of the document, written in French."),
+            comments: buildNullableStringSchema("Short French summary using only visible details that are not already stored in another field.  Avoid repeating information already captured in other fields.")
         }
     };
 }
