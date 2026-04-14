@@ -84,16 +84,40 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
         ${text}
         """
 
-        Return a JSON ARRAY of objects:
-        [
-          {"surname_firstname": "SURNAME Firstname", "maiden_name": "...", "birth_date": "...", "birth_place": "...", "nationality": "...", "gender": "...", "document_date": "...", "father_name": "SURNAME Firstname", "mother_name": "SURNAME Firstname", "address": "...", "profession": "...", "producer": "...", "language": "...", "comments": "Brief summary in French"}
-        ]`;
+        Return a JSON ARRAY of objects.`;
 
-        sendStatus(tabId, "Sending text payload to Gemini: " + text.substring(0, 500) + (text.length > 500 ? "..." : ""));
+        sendStatus(tabId, "Extracting structured data with Gemini...");
+
+        const schema = {
+            type: "array",
+            items: {
+                type: "object",
+                properties: {
+                    surname_firstname: { type: "string" },
+                    maiden_name: { type: "string" },
+                    birth_date: { type: "string" },
+                    birth_place: { type: "string" },
+                    nationality: { type: "string" },
+                    gender: { type: "string" },
+                    document_date: { type: "string" },
+                    father_name: { type: "string" },
+                    mother_name: { type: "string" },
+                    address: { type: "string" },
+                    profession: { type: "string" },
+                    producer: { type: "string" },
+                    language: { type: "string" },
+                    comments: { type: "string" }
+                },
+                required: ["surname_firstname"]
+            }
+        };
 
         const payload = {
             contents: [{ parts: [{ text: textPrompt }] }],
-            generationConfig: { responseMimeType: "application/json" }
+            generationConfig: { 
+                responseMimeType: "application/json",
+                responseSchema: schema
+            }
         };
         console.log("Gemini Text Payload:", payload);
 
@@ -103,14 +127,22 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
             body: JSON.stringify(payload)
         });
 
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.error?.message || `Gemini API error (Status ${response.status})`);
+        }
+
         const result = await response.json();
         console.log("Gemini Text Result:", result);
-        if (result.candidates && result.candidates[0]) {
-            sendStatus(tabId, "Gemini Structured Response: " + result.candidates[0].content.parts[0].text);
-        }
-        if (result.error) throw new Error(result.error.message);
 
-        const data = JSON.parse(result.candidates[0].content.parts[0].text);
+        if (result.error) throw new Error(result.error.message);
+        if (!result.candidates || !result.candidates[0]?.content?.parts?.[0]?.text) {
+            throw new Error("Gemini returned an empty response. Check your API key or usage limits.");
+        }
+
+        const rawText = result.candidates[0].content.parts[0].text;
+        const data = JSON.parse(rawText);
+
         sendStatus(tabId, "Local OCR pipeline successful.");
         sendResponse({ data: data });
 
