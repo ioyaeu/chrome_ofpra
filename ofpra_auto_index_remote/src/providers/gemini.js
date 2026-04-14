@@ -47,7 +47,7 @@ function parseGeminiJsonResponse(textResponse) {
     }
 }
 
-export async function extractWithGemini({ apiKey, model, base64Data, prompt, signal }) {
+export async function extractWithGemini({ apiKey, model, base64Data, prompt, signal, sendStatus }) {
     const modelToUse = model || GEMINI_DEFAULT_MODEL;
     // Note: response_schema is supported in v1beta
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
@@ -84,14 +84,18 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
                     retries++;
                     // Exponential backoff: 2s, 4s, 8s + jitter
                     const delay = (Math.pow(2, retries) * 1000) + (Math.random() * 500);
-                    console.warn(`[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`);
+                    const msg = `[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`;
+                    console.warn(msg);
+                    if (sendStatus) sendStatus(msg);
                     await new Promise(r => setTimeout(r, delay));
                     continue;
                 }
 
                 // Fallback: If 400 Bad Request, the model might not support responseSchema
                 if (response.status === 400 && useSchema && retries < maxRetries) {
-                    console.warn(`[Gemini] Model might not support responseSchema. Retrying without it...`);
+                    const msg = `[Gemini] Model might not support responseSchema. Retrying without it...`;
+                    console.warn(msg);
+                    if (sendStatus) sendStatus(msg);
                     useSchema = false;
                     delete payload.generationConfig.responseSchema;
                     retries++;
@@ -110,7 +114,9 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
             // Also retry on network failure
             retries++;
             const delay = (Math.pow(2, retries) * 1000);
-            console.warn(`[Gemini] Network error. Retrying in ${delay}ms... (${retries}/${maxRetries})`);
+            const msg = `[Gemini] Network error. Retrying in ${delay}ms... (${retries}/${maxRetries})`;
+            console.warn(msg);
+            if (sendStatus) sendStatus(msg);
             await new Promise(r => setTimeout(r, delay));
         }
     }
