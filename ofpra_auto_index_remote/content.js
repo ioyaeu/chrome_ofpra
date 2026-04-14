@@ -35,6 +35,237 @@ function waitForElm(selector) {
     });
 }
 
+const MONOCLE_KEYBOARD_SHORTCUTS_FLAG = 'ofpraMonocleKeyboardShortcutsInstalled';
+const MONOCLE_CURRENT_PANEL_INDEX_KEY = 'ofpraMonocleCurrentPanelIndex';
+
+function isEditableTarget(target) {
+    if (!(target instanceof Element)) return false;
+
+    return Boolean(
+        target.closest(
+            'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"]'
+        )
+    );
+}
+
+function isMonocleViewerActive() {
+    return Boolean(
+        document.querySelector('.monocle-Toolbar, .monocle-Reader, .monocle-Gallery, input[title="Page courante"]')
+    );
+}
+
+function getCurrentViewerPageNumber() {
+    const pageInput = document.querySelector('input[title="Page courante"]');
+    if (!pageInput) return null;
+
+    const currentPage = parseInt(
+        pageInput.getAttribute('aria-valuenow') || pageInput.value,
+        10
+    );
+
+    return Number.isFinite(currentPage) ? currentPage : null;
+}
+
+function getViewerPageBounds() {
+    const pageInput = document.querySelector('input[title="Page courante"]');
+    if (!pageInput) return { min: 1, max: null };
+
+    const min = parseInt(pageInput.getAttribute('aria-valuemin') || '1', 10);
+    const max = parseInt(
+        pageInput.getAttribute('aria-valuemax') ||
+        pageInput.max ||
+        pageInput.getAttribute('max') ||
+        '',
+        10
+    );
+
+    return {
+        min: Number.isFinite(min) ? min : 1,
+        max: Number.isFinite(max) ? max : null
+    };
+}
+
+async function waitForViewerPageNumber(expectedPageNumber, timeoutMs = 4000) {
+    const start = Date.now();
+
+    while (Date.now() - start < timeoutMs) {
+        if (getCurrentViewerPageNumber() === expectedPageNumber) {
+            return true;
+        }
+        await new Promise(r => setTimeout(r, 100));
+    }
+
+    return false;
+}
+
+async function ensureIndexationTabOpen() {
+    const indexTab = document.querySelector('li[aria-label="Indexation"], li[title="Indexation"]');
+    if (!indexTab) return false;
+
+    const isActive = indexTab.classList.contains('is-active') ||
+        indexTab.getAttribute('aria-selected') === 'true';
+
+    if (isActive) return true;
+
+    indexTab.click();
+    await new Promise(r => setTimeout(r, 500));
+    return true;
+}
+
+function getIndexationAccordionPanels() {
+    return Array.from(document.querySelectorAll('.monocle-AccordionPanel'))
+        .filter((panel) => panel.querySelector('.monocle-AccordionPanel-tab'));
+}
+
+function getAccordionTab(panel) {
+    return panel?.querySelector('.monocle-AccordionPanel-tab') || null;
+}
+
+function isAccordionPanelExpanded(panel) {
+    if (!panel) return false;
+
+    if (panel.classList.contains('is-expanded')) return true;
+
+    const tab = getAccordionTab(panel);
+    if (!tab) return false;
+
+    return tab.getAttribute('aria-expanded') === 'true';
+}
+
+function getExpandedAccordionPanelIndex(panels) {
+    return panels.findIndex((panel) => isAccordionPanelExpanded(panel));
+}
+
+function getVisibleMonocleButtonByText(label) {
+    const buttons = Array.from(document.querySelectorAll('button.monocle-Button, [role="button"]'));
+    const normalizedLabel = label.trim().toLowerCase();
+
+    return buttons.find((button) => {
+        const text = button.textContent?.trim().toLowerCase();
+        return text?.includes(normalizedLabel) && button.offsetParent !== null && !button.disabled;
+    }) || null;
+}
+
+function getVisibleIndexationActivationButton() {
+    const button = document.querySelector(
+        'button[title*="Indexer ce document"]:not([disabled]), button[aria-label*="Indexer ce document"]:not([disabled])'
+    );
+
+    if (button && button.offsetParent !== null) {
+        return button;
+    }
+
+    const iconButton = document.querySelector('.icon-annotation_abc_add');
+    if (iconButton instanceof HTMLElement && iconButton.offsetParent !== null) {
+        return iconButton.closest('button, [role="button"]') || iconButton;
+    }
+
+    return null;
+}
+
+function getStoredAccordionPanelIndex() {
+    const storedIndex = window[MONOCLE_CURRENT_PANEL_INDEX_KEY];
+    return Number.isInteger(storedIndex) ? storedIndex : null;
+}
+
+function setStoredAccordionPanelIndex(index) {
+    if (Number.isInteger(index) && index >= 0) {
+        window[MONOCLE_CURRENT_PANEL_INDEX_KEY] = index;
+        return;
+    }
+
+    delete window[MONOCLE_CURRENT_PANEL_INDEX_KEY];
+}
+
+async function openAccordionPanelByIndex(targetIndex) {
+    await ensureIndexationTabOpen();
+
+    const panels = getIndexationAccordionPanels();
+    if (panels.length === 0) {
+        console.warn('No indexed people accordion panels found.');
+        return false;
+    }
+
+    const clampedIndex = Math.max(0, Math.min(targetIndex, panels.length - 1));
+    const expandedIndex = getExpandedAccordionPanelIndex(panels);
+    const targetPanel = panels[clampedIndex];
+    if (!targetPanel) return false;
+
+    if (clampedIndex === expandedIndex && expandedIndex !== -1) {
+        setStoredAccordionPanelIndex(clampedIndex);
+        return true;
+    }
+
+    const targetTab = getAccordionTab(targetPanel);
+    if (!targetTab) return false;
+
+    targetTab.click();
+    await new Promise(r => setTimeout(r, 350));
+    setStoredAccordionPanelIndex(clampedIndex);
+    return true;
+}
+
+async function openIndexedPersonAt(offset) {
+    await ensureIndexationTabOpen();
+
+    const panels = getIndexationAccordionPanels();
+    if (panels.length === 0) {
+        console.warn('No indexed people accordion panels found.');
+        return false;
+    }
+
+    const expandedIndex = getExpandedAccordionPanelIndex(panels);
+    const storedIndex = getStoredAccordionPanelIndex();
+
+    let baseIndex;
+    if (expandedIndex !== -1) {
+        baseIndex = expandedIndex;
+    } else if (storedIndex !== null) {
+        baseIndex = storedIndex;
+    } else {
+        baseIndex = offset > 0 ? -1 : panels.length;
+    }
+
+    const targetIndex = Math.max(0, Math.min(baseIndex + offset, panels.length - 1));
+    return openAccordionPanelByIndex(targetIndex);
+}
+
+async function closeExpandedIndexedPerson() {
+    await ensureIndexationTabOpen();
+
+    const panels = getIndexationAccordionPanels();
+    const expandedIndex = getExpandedAccordionPanelIndex(panels);
+    const expandedPanel = expandedIndex === -1 ? null : panels[expandedIndex];
+    if (!expandedPanel) return false;
+
+    const expandedTab = getAccordionTab(expandedPanel);
+    if (!expandedTab) return false;
+
+    expandedTab.click();
+    await new Promise(r => setTimeout(r, 250));
+    setStoredAccordionPanelIndex(expandedIndex);
+    return true;
+}
+
+async function triggerIndexationEditingOrSave() {
+    await ensureIndexationTabOpen();
+
+    const activationButton = getVisibleIndexationActivationButton();
+    if (activationButton) {
+        activationButton.click();
+        await new Promise(r => setTimeout(r, 700));
+    }
+
+    const nominativeButton = getVisibleMonocleButtonByText('Indexation nominative');
+    if (nominativeButton) {
+        nominativeButton.click();
+        await new Promise(r => setTimeout(r, 500));
+        return true;
+    }
+
+    return Boolean(activationButton);
+}
+
 // Extract ALL high-res image URLs from the gallery
 async function getHighResImageUrls() {
     try {
@@ -534,6 +765,69 @@ async function navigateToPage(targetPageNumber) {
     }
 }
 
+async function navigateRelativePage(delta) {
+    const currentPage = getCurrentViewerPageNumber();
+    if (!Number.isFinite(currentPage)) {
+        console.warn('Monocle keyboard navigation unavailable: current page not found.');
+        return false;
+    }
+
+    const { min, max } = getViewerPageBounds();
+    const unclampedTargetPage = currentPage + delta;
+    const targetPage = Math.max(
+        min,
+        max ? Math.min(unclampedTargetPage, max) : unclampedTargetPage
+    );
+
+    if (targetPage === currentPage) {
+        return false;
+    }
+
+    await navigateToPage(targetPage);
+    await waitForViewerPageNumber(targetPage);
+    await ensureIndexationTabOpen();
+
+    return true;
+}
+
+function installMonocleKeyboardShortcuts() {
+    if (window[MONOCLE_KEYBOARD_SHORTCUTS_FLAG]) return;
+    window[MONOCLE_KEYBOARD_SHORTCUTS_FLAG] = true;
+
+    document.addEventListener('keydown', async (event) => {
+        if (event.defaultPrevented) return;
+        if (event.repeat) return;
+        const isPlainNavigationShortcut = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Enter'].includes(event.key);
+
+        if (!isPlainNavigationShortcut) return;
+        if (isEditableTarget(event.target)) return;
+        if (!isMonocleViewerActive()) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        try {
+            if (event.key === 'ArrowRight') {
+                await navigateRelativePage(1);
+            } else if (event.key === 'ArrowLeft') {
+                await navigateRelativePage(-1);
+            } else if (event.key === 'ArrowDown') {
+                await openIndexedPersonAt(1);
+            } else if (event.key === 'ArrowUp') {
+                const closedExpanded = await closeExpandedIndexedPerson();
+                if (!closedExpanded) {
+                    await openIndexedPersonAt(-1);
+                }
+            } else if (event.key === 'Enter') {
+                await triggerIndexationEditingOrSave();
+            }
+        } catch (error) {
+            console.error('Monocle keyboard navigation failed:', error);
+        }
+    }, true);
+}
+
 function resetButton(btn, originalText = '✨ AI Vision') {
     btn.disabled = false;
     btn.innerHTML = originalText;
@@ -764,6 +1058,7 @@ async function applyData(data, existingNames = [], useLongDelay = false) {
 // Initial injection
 injectButton();
 injectSearchResultsBatchButton();
+installMonocleKeyboardShortcuts();
 
 // Re-inject on navigation (since it's a SPA or has AJAX updates)
 let lastUrl = location.href;
