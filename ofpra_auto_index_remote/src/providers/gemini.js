@@ -68,6 +68,7 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
     let response;
     let retries = 0;
     const maxRetries = 3;
+    let useSchema = true;
 
     while (true) {
         try {
@@ -85,6 +86,15 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
                     const delay = (Math.pow(2, retries) * 1000) + (Math.random() * 500);
                     console.warn(`[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`);
                     await new Promise(r => setTimeout(r, delay));
+                    continue;
+                }
+
+                // Fallback: If 400 Bad Request, the model might not support responseSchema
+                if (response.status === 400 && useSchema && retries < maxRetries) {
+                    console.warn(`[Gemini] Model might not support responseSchema. Retrying without it...`);
+                    useSchema = false;
+                    delete payload.generationConfig.responseSchema;
+                    retries++;
                     continue;
                 }
                 

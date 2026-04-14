@@ -84,7 +84,10 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
         ${text}
         """
 
-        Return a JSON ARRAY of objects.`;
+        Return a JSON ARRAY of objects:
+        [
+          {"surname_firstname": "SURNAME Firstname", "maiden_name": "...", "birth_date": "...", "birth_place": "...", "nationality": "...", "gender": "...", "document_date": "...", "father_name": "SURNAME Firstname", "mother_name": "SURNAME Firstname", "address": "...", "profession": "...", "producer": "...", "language": "...", "comments": "Brief summary in French"}
+        ]`;
 
         sendStatus(tabId, "Extracting structured data with Gemini...");
 
@@ -124,6 +127,7 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
         let response;
         let retries = 0;
         const maxRetries = 3;
+        let useSchema = true;
 
         while (true) {
             try {
@@ -140,6 +144,15 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
                         sendStatus(tabId, `API limit/load (${response.status}). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`);
                         console.warn(`[Gemini Local] ${response.status} Error. Retrying in ${delay.toFixed(0)}ms...`);
                         await new Promise(r => setTimeout(r, delay));
+                        continue;
+                    }
+
+                    // Fallback: If 400 Bad Request, the model might not support responseSchema
+                    if (response.status === 400 && useSchema && retries < maxRetries) {
+                        console.warn(`[Gemini Local] Model might not support responseSchema. Retrying without it...`);
+                        useSchema = false;
+                        delete payload.generationConfig.responseSchema;
+                        retries++;
                         continue;
                     }
                     
@@ -167,7 +180,11 @@ async function handleLocalOCR(imageUrl, tabId, sendResponse) {
             throw new Error("Gemini returned an empty response. Check your API key or usage limits.");
         }
 
-        const rawText = result.candidates[0].content.parts[0].text;
+        let rawText = result.candidates[0].content.parts[0].text;
+        
+        // Robust cleanup in case responseSchema was deactivated
+        rawText = rawText.replace(/^```(json)?\s*/i, "").replace(/```\s*$/, "").trim();
+        
         const data = JSON.parse(rawText);
 
         sendStatus(tabId, "Local OCR pipeline successful.");
