@@ -65,16 +65,44 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
         }
     };
 
-    const response = await fetch(geminiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal
-    });
-    
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error?.message || `Gemini API error (Status ${response.status})`);
+    let response;
+    let retries = 0;
+    const maxRetries = 3;
+
+    while (true) {
+        try {
+            response = await fetch(geminiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                signal
+            });
+            
+            if (!response.ok) {
+                if ((response.status === 503 || response.status === 429) && retries < maxRetries) {
+                    retries++;
+                    // Exponential backoff: 2s, 4s, 8s + jitter
+                    const delay = (Math.pow(2, retries) * 1000) + (Math.random() * 500);
+                    console.warn(`[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`);
+                    await new Promise(r => setTimeout(r, delay));
+                    continue;
+                }
+                
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error?.message || `Gemini API error (Status ${response.status})`);
+            }
+            
+            break; // Success! Break out of the loop
+        } catch (error) {
+            if (error.name === 'AbortError' || retries >= maxRetries || !error.message.includes('fetch')) {
+                throw error;
+            }
+            // Also retry on network failure
+            retries++;
+            const delay = (Math.pow(2, retries) * 1000);
+            console.warn(`[Gemini] Network error. Retrying in ${delay}ms... (${retries}/${maxRetries})`);
+            await new Promise(r => setTimeout(r, delay));
+        }
     }
 
     const result = await response.json();
