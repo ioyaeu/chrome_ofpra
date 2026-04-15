@@ -363,7 +363,7 @@ async function injectButton() {
         modelSelect.value = selectedModel || provider.defaultModel;
     };
 
-    chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys'], (data) => {
+    chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys', 'imageInputPreference'], (data) => {
         currentProviderSettings = normalizeProviderSettings(data);
         providerSelect.value = currentProviderSettings.selectedProvider;
         renderModelOptions(
