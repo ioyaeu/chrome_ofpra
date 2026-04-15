@@ -2,33 +2,6 @@ export const GEMINI_PROVIDER_ID = "gemini";
 export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
 const RESIZED_IMAGE_MAX_DIM = 1500;
 
-/**
- * Standard schema for OFPRA indexing data to ensure Gemini returns structured JSON.
- */
-const OFPRA_INDEXING_SCHEMA = {
-    type: "array",
-    items: {
-        type: "object",
-        properties: {
-            surname_firstname: { type: "string" },
-            maiden_name: { type: "string" },
-            birth_date: { type: "string" },
-            birth_place: { type: "string" },
-            nationality: { type: "string" },
-            gender: { type: "string" },
-            document_date: { type: "string" },
-            father_name: { type: "string" },
-            mother_name: { type: "string" },
-            address: { type: "string" },
-            profession: { type: "string" },
-            producer: { type: "string" },
-            language: { type: "string" },
-            comments: { type: "string" }
-        },
-        required: ["surname_firstname"]
-    }
-};
-
 function parseGeminiJsonResponse(textResponse) {
     if (!textResponse) return [];
     
@@ -49,7 +22,6 @@ function parseGeminiJsonResponse(textResponse) {
 
 export async function extractWithGemini({ apiKey, model, base64Data, prompt, signal, sendStatus }) {
     const modelToUse = model || GEMINI_DEFAULT_MODEL;
-    // Note: response_schema is supported in v1beta
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
     
     const payload = {
@@ -60,15 +32,13 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
             ]
         }],
         generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: OFPRA_INDEXING_SCHEMA
+            responseMimeType: "application/json"
         }
     };
 
     let response;
     let retries = 0;
     const maxRetries = 3;
-    let useSchema = true;
 
     while (true) {
         try {
@@ -88,17 +58,6 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
                     console.warn(msg);
                     if (sendStatus) sendStatus(msg);
                     await new Promise(r => setTimeout(r, delay));
-                    continue;
-                }
-
-                // Fallback: If 400 Bad Request, the model might not support responseSchema
-                if (response.status === 400 && useSchema && retries < maxRetries) {
-                    const msg = `[Gemini] Model might not support responseSchema. Retrying without it...`;
-                    console.warn(msg);
-                    if (sendStatus) sendStatus(msg);
-                    useSchema = false;
-                    delete payload.generationConfig.responseSchema;
-                    retries++;
                     continue;
                 }
                 
