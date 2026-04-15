@@ -4,15 +4,18 @@
       "command": "npx",
       "args": ["-y", "chrome-devtools-mcp@latest"],
       "env": {
-        "HOME": "/tmp/chrome-devtools-mcp-home",
-        "npm_config_cache": "/tmp/chrome-devtools-mcp-npm-cache"
+        "HOME": "${workspaceFolder}/.vscode/.mcp/chrome-devtools/home",
+        "npm_config_cache": "${workspaceFolder}/.vscode/.mcp/chrome-devtools/npm-cache"
       }
     },
     "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest"],
+      "command": "/bin/zsh",
+      "args": ["-lc", "exec \"$WORKSPACE_FOLDER/.vscode/bin/playwright-mcp.sh\""],
       "env": {
-        "HOME": "/tmp/playwright-mcp-home"
+        "WORKSPACE_FOLDER": "${workspaceFolder}",
+        "HOME": "${workspaceFolder}/.vscode/.mcp/playwright/home",
+        "npm_config_cache": "${workspaceFolder}/.vscode/.mcp/playwright/npm-cache",
+        "PLAYWRIGHT_MCP_VERSION": "0.0.70"
       }
     }
   }

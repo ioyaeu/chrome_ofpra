@@ -51,6 +51,8 @@ export function buildIndexingPrompt({ existingNames = [], previousData = [] } = 
         - COMMENTS:
             1. Summarize in french the main content of the document. Maximum length of 250 characters. Indicate information visible on the document that do not correspond to the content of other Fields. 
             2. Include titles of nobility, Julian dates mentions, or any relevant visible info. Avoid repeating information already captured in other fields.
+            3. Avoid to mention KROVOPOUSKOFF, SAVTCHENKO and MAKLAKOFF in the comments. Except when it is crucial for the understanding of the document.
+            4. Numéro de carte d'identité are usually formatted as 99 XX 99999. The first two digits are the year of issuance of the card. The last 5 digits are the serial number of the card. The XX part is a code for the type of card. If the number detected does not match this pattern do not add it to comments.
 
         Return a JSON ARRAY of objects. Each object represents one person to index.
         Format:

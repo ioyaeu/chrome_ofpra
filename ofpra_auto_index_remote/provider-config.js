@@ -56,8 +56,22 @@
         }
     };
 
+    const imageInputPreferences = {
+        resized: {
+            id: "resized",
+            label: "Prefer resized",
+            hint: "Resize large images to reduce payload size before sending them to the provider."
+        },
+        full: {
+            id: "full",
+            label: "Prefer full size",
+            hint: "Send the original image when possible, without resizing it first."
+        }
+    };
+
     const providerOrder = ["gemini", "openai", "mistral"];
     const defaultProviderId = "gemini";
+    const defaultImageInputPreference = "resized";
 
     function getProviderConfig(providerId) {
         return providers[providerId] || providers[defaultProviderId];
@@ -110,7 +124,8 @@
         return {
             selectedProvider: data && data.selectedProvider ? data.selectedProvider : defaultProviderId,
             selectedModelByProvider,
-            apiKeys
+            apiKeys,
+            imageInputPreference: data && data.imageInputPreference ? data.imageInputPreference : defaultImageInputPreference
         };
     }
 
@@ -121,6 +136,7 @@
             selectedProvider: normalized.selectedProvider,
             selectedModelByProvider: normalized.selectedModelByProvider,
             apiKeys: normalized.apiKeys,
+            imageInputPreference: normalized.imageInputPreference,
             apiKey: normalized.apiKeys.gemini,
             selectedModel: normalized.selectedModelByProvider.gemini
         };
@@ -128,8 +144,10 @@
 
     global.OFPRA_PROVIDER_OPTIONS = {
         providers,
+        imageInputPreferences,
         providerOrder,
         defaultProviderId,
+        defaultImageInputPreference,
         getProviderConfig,
         normalizeStoredSettings,
         buildStoragePayload

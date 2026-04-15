@@ -2,6 +2,7 @@ import { INDEXING_FIELDS } from "../indexing-schema.js";
 
 export const MISTRAL_PROVIDER_ID = "mistral";
 export const MISTRAL_DEFAULT_MODEL = "mistral-ocr-latest";
+const RESIZED_IMAGE_MAX_DIM = 1500;
 
 function buildNullableStringSchema(description) {
     return {
@@ -221,8 +222,8 @@ export const mistralProvider = {
     id: MISTRAL_PROVIDER_ID,
     label: "Mistral",
     defaultModel: MISTRAL_DEFAULT_MODEL,
-    getImageMaxDim(model) {
-        return model === MISTRAL_DEFAULT_MODEL ? null : 1500;
+    getImageMaxDim(_model, imageInputPreference = "resized") {
+        return imageInputPreference === "resized" ? RESIZED_IMAGE_MAX_DIM : null;
     },
     async extract(params) {
         return extractWithMistral(params);

@@ -4,6 +4,8 @@ const apiKeyLabel = document.getElementById("apiKeyLabel");
 const modelSelect = document.getElementById("model");
 const customModelField = document.getElementById("customModelField");
 const customModelInput = document.getElementById("customModel");
+const imageInputPreferenceSelect = document.getElementById("imageInputPreference");
+const imageInputPreferenceHint = document.getElementById("imageInputPreferenceHint");
 const providerHint = document.getElementById("providerHint");
 const status = document.getElementById("status");
 
@@ -30,6 +32,10 @@ function getCurrentProviderId() {
 
 function getCurrentProvider() {
     return OFPRA_PROVIDER_OPTIONS.getProviderConfig(getCurrentProviderId());
+}
+
+function getCurrentImageInputPreference() {
+    return imageInputPreferenceSelect.value || OFPRA_PROVIDER_OPTIONS.defaultImageInputPreference;
 }
 
 function getCurrentModelValue() {
@@ -79,6 +85,26 @@ function renderModelOptions(providerId, selectedModel) {
     }
 }
 
+function renderImageInputPreferenceOptions() {
+    imageInputPreferenceSelect.innerHTML = "";
+
+    Object.values(OFPRA_PROVIDER_OPTIONS.imageInputPreferences).forEach((preference) => {
+        const option = document.createElement("option");
+        option.value = preference.id;
+        option.textContent = preference.label;
+        imageInputPreferenceSelect.appendChild(option);
+    });
+}
+
+function refreshImageInputPreferenceField() {
+    const preferenceId = currentSettings.imageInputPreference || OFPRA_PROVIDER_OPTIONS.defaultImageInputPreference;
+    const preference = OFPRA_PROVIDER_OPTIONS.imageInputPreferences[preferenceId]
+        || OFPRA_PROVIDER_OPTIONS.imageInputPreferences[OFPRA_PROVIDER_OPTIONS.defaultImageInputPreference];
+
+    imageInputPreferenceSelect.value = preference.id;
+    imageInputPreferenceHint.textContent = preference.hint;
+}
+
 function refreshProviderFields() {
     const providerId = getCurrentProviderId();
     const provider = getCurrentProvider();
@@ -99,6 +125,7 @@ function syncCurrentProviderInputsIntoState() {
     currentSettings.selectedProvider = providerId;
     currentSettings.apiKeys[providerId] = apiKeyInput.value.trim();
     currentSettings.selectedModelByProvider[providerId] = getCurrentModelValue() || OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId).defaultModel;
+    currentSettings.imageInputPreference = getCurrentImageInputPreference();
 }
 
 async function testGeminiConnection(apiKey, model) {
@@ -157,6 +184,11 @@ apiKeyInput.addEventListener("input", () => {
     syncCurrentProviderInputsIntoState();
 });
 
+imageInputPreferenceSelect.addEventListener("change", () => {
+    syncCurrentProviderInputsIntoState();
+    refreshImageInputPreferenceField();
+});
+
 document.getElementById("save").addEventListener("click", () => {
     persistCurrentSettings().then(() => {
         status.textContent = "Settings saved!";
@@ -168,10 +200,12 @@ document.getElementById("save").addEventListener("click", () => {
     });
 });
 
-chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys"], (data) => {
+chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys", "imageInputPreference"], (data) => {
     currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
     renderProviderOptions();
+    renderImageInputPreferenceOptions();
     providerSelect.value = currentSettings.selectedProvider;
+    refreshImageInputPreferenceField();
     refreshProviderFields();
 });
 

@@ -2,6 +2,7 @@ import { INDEXING_FIELDS } from "../indexing-schema.js";
 
 export const OPENAI_PROVIDER_ID = "openai";
 export const OPENAI_DEFAULT_MODEL = "gpt-5.4";
+const RESIZED_IMAGE_MAX_DIM = 1500;
 
 function buildNullableStringSchema(description) {
     return {
@@ -170,6 +171,9 @@ export const openaiProvider = {
     id: OPENAI_PROVIDER_ID,
     label: "OpenAI",
     defaultModel: OPENAI_DEFAULT_MODEL,
+    getImageMaxDim(_model, imageInputPreference = "resized") {
+        return imageInputPreference === "resized" ? RESIZED_IMAGE_MAX_DIM : null;
+    },
     async extract(params) {
         return extractWithOpenAI(params);
     }

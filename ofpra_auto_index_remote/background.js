@@ -76,9 +76,11 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             "selectedModel",
             "selectedProvider",
             "selectedModelByProvider",
-            "apiKeys"
+            "apiKeys",
+            "imageInputPreference"
         ]);
         const { provider, providerId, apiKey, model } = resolveProviderSettings(settings);
+        const imageInputPreference = settings.imageInputPreference === "full" ? "full" : "resized";
 
         if (provider.id !== providerId) {
             sendResponse({ error: `Provider ${providerId} is not available in this build.` });
@@ -112,13 +114,15 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
         }
 
         const imageMaxDim = typeof provider.getImageMaxDim === "function"
-            ? provider.getImageMaxDim(model)
+            ? provider.getImageMaxDim(model, imageInputPreference)
             : provider.imageMaxDim;
 
         let imageBlob = originalImageBlob;
         if (imageMaxDim) {
             sendStatus(tabId, `Resizing image for ${provider.label} (${imageMaxDim}px max)...`);
             imageBlob = await resizeImageBlobIfNeeded(originalImageBlob, imageMaxDim);
+        } else {
+            sendStatus(tabId, `Using full-size image for ${provider.label}.`);
         }
 
         sendStatus(tabId, `Converting image to Base64...`);
