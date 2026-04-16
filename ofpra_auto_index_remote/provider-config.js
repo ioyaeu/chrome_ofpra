@@ -1,4 +1,10 @@
 (function (global) {
+    const deprecatedModelAliases = {
+        gemini: {
+            "gemini-2.5-flash-lite-preview-09-2025": "gemini-2.5-flash-lite"
+        }
+    };
+
     const providers = {
         gemini: {
             id: "gemini",
@@ -8,10 +14,12 @@
             defaultModel: "gemini-2.5-flash",
             implemented: true,
             models: [
-                { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-                { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite" },
-                { id: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
-                { id: "gemini-3.1-flash-lite-preview", label: "Gemini 3.1 Flash Lite Preview" }
+                { id: "gemini-2.5-flash", label: "2.5 Flash" },
+                { id: "gemini-3-flash-preview", label: "3 Flash Preview" },
+                { id: "gemini-2.5-flash-lite", label: "2.5 Flash Lite" },
+                { id: "gemini-3.1-flash-lite-preview", label: " 3.1 Flash Lite Preview" },
+                { id: "gemini-3.1-flash-lite-preview-03-2026", label: " 3.1 Flash Lite Preview (03-2026)" },
+                { id: "gemini-flash-lite-latest", label: "Flash Lite Latest" }
             ]
         },
         openai: {
@@ -32,9 +40,7 @@
                 { id: "gpt-4o", label: "GPT-4o" },
                 { id: "gpt-4o-mini", label: "GPT-4o mini" },
                 { id: "gpt-4.1-mini", label: "GPT-4.1 mini" },
-                { id: "gpt-4.1-nano", label: "GPT-4.1 nano" },
                 { id: "gpt-5-mini", label: "GPT-5 mini" },
-                { id: "gpt-5-nano", label: "GPT-5 nano" },
                 { id: "o3", label: "o3" },
                 { id: "o3-mini", label: "o3 mini" },
                 { id: "o1", label: "o1" },
@@ -93,6 +99,13 @@
         return apiKeys;
     }
 
+    function normalizeModelSelection(providerId, modelId) {
+        if (!modelId) return modelId;
+
+        const aliasMap = deprecatedModelAliases[providerId];
+        return aliasMap && aliasMap[modelId] ? aliasMap[modelId] : modelId;
+    }
+
     function normalizeStoredSettings(data) {
         const selectedModelByProvider = cloneDefaultModelMap();
         const apiKeys = cloneEmptyApiKeyMap();
@@ -113,6 +126,11 @@
         }
 
         providerOrder.forEach((providerId) => {
+            selectedModelByProvider[providerId] = normalizeModelSelection(
+                providerId,
+                selectedModelByProvider[providerId]
+            );
+
             if (!selectedModelByProvider[providerId]) {
                 selectedModelByProvider[providerId] = providers[providerId].defaultModel;
             }

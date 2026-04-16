@@ -266,54 +266,35 @@ async function triggerIndexationEditingOrSave() {
     return Boolean(activationButton);
 }
 
-// Extract ALL high-res image URLs from the gallery
-async function getHighResImageUrls() {
-    try {
-        // 1. Ensure the Gallery tab is open so all thumbnails are in the DOM
-        const galleryTab = document.querySelector('li[aria-label="Galerie et recherche"], li[title="Galerie et recherche"]');
-        if (galleryTab) {
-            const isActive = galleryTab.classList.contains('is-active') || galleryTab.getAttribute('aria-selected') === 'true';
-            if (!isActive) {
-                galleryTab.click();
-                await new Promise(r => setTimeout(r, 1000)); // wait for thumbnails to load
-            }
-        }
+function getDocumentPageCount() {
+    const { max } = getViewerPageBounds();
+    if (Number.isFinite(max) && max > 0) {
+        return max;
+    }
 
-        // 2. Find all thumbnails
-        const thumbImgs = Array.from(document.querySelectorAll('img.monocle-GalleryItem-thumbnail'));
-        if (thumbImgs.length === 0) {
-            console.warn("Could not find any gallery thumbnails.");
-            return [];
-        }
+    return document.querySelectorAll('.monocle-GalleryItem').length;
+}
 
-        const urls = [];
-        for (const img of thumbImgs) {
-            const src = img.dataset.src || img.src;
-            if (!src) continue;
-
-            const urlObj = new URL(src, window.location.origin);
-            const fif = urlObj.searchParams.get('FIF');
-
-            if (fif) {
-                // Known OFPRA path mapping from IpfServer to IIIF
-                const iiifPath = fif
-                    .replace('/home/httpd/ofpra/diffusion/prod/app/webroot/data/files/ofpra.diffusion/images/', 'mnt/disk2/cache/ofpra_diffusion/')
-                    .replace('.jpg', '/FOND.TIF');
-                urls.push(`https://archives.ofpra.gouv.fr/iiif/${iiifPath}/full/max/0/default.jpg`);
-            } else {
-                // Fallback to the old method if the IIIF structure isn't perfectly matched
-                let hdUrl = src.replace(/HEI=\d+/, 'HEI=1024').replace(/QLT=\d+/, 'QLT=90');
-                if (!hdUrl.includes('WIDTH=')) hdUrl += '&WIDTH=1024';
-                else hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
-                urls.push(hdUrl);
-            }
-        }
-
-        return urls;
-    } catch (e) {
-        console.error("Error in getHighResImageUrls:", e);
+function buildPreviousPageContext(people) {
+    if (!Array.isArray(people) || people.length === 0) {
         return [];
     }
+
+    return people.slice(0, 5).map((person) => ({
+        surname_firstname: person?.surname_firstname || null,
+        maiden_name: person?.maiden_name || null,
+        birth_date: person?.birth_date || null,
+        birth_place: person?.birth_place || null,
+        nationality: person?.nationality || null,
+        gender: person?.gender || null,
+        family_situation: person?.family_situation || null,
+        partner_surname_firstname: person?.partner_surname_firstname || null,
+        father_name: person?.father_name || null,
+        mother_name: person?.mother_name || null,
+        profession: person?.profession || null,
+        producer: person?.producer || null,
+        language: person?.language || null
+    }));
 }
 
 // Inject buttons
@@ -575,40 +556,6 @@ function getHighResImageUrl() {
     }
 }
 
-// Extract ALL high-res image URLs from the document gallery
-function getHighResImageUrls() {
-    try {
-        const galleryItems = Array.from(document.querySelectorAll('.monocle-GalleryItem'));
-        const urls = [];
-        for (const item of galleryItems) {
-            const thumbImg = item.querySelector('img.monocle-GalleryItem-thumbnail');
-            if (!thumbImg) continue;
-
-            let hdUrl = thumbImg.dataset.src || thumbImg.src;
-            if (!hdUrl) continue;
-
-            const urlObj = new URL(hdUrl, window.location.origin);
-            const fif = urlObj.searchParams.get('FIF');
-            if (fif) {
-                const iiifPath = fif
-                    .replace('/home/httpd/ofpra/diffusion/prod/app/webroot/data/files/ofpra.diffusion/images/', 'mnt/disk2/cache/ofpra_diffusion/')
-                    .replace('.jpg', '/FOND.TIF');
-                urls.push(`https://archives.ofpra.gouv.fr/iiif/${iiifPath}/full/max/0/default.jpg`);
-                continue;
-            }
-
-            hdUrl = hdUrl.replace(/HEI=\d+/, 'HEI=1024').replace(/QLT=\d+/, 'QLT=90');
-            if (!hdUrl.includes('WIDTH=')) hdUrl += '&WIDTH=1024';
-            else hdUrl = hdUrl.replace(/WIDTH=\d+/, 'WIDTH=1024');
-            urls.push(hdUrl);
-        }
-        return urls;
-    } catch (e) {
-        console.error("Error in getHighResImageUrls:", e);
-        return [];
-    }
-}
-
 async function startSingleIndex() {
     console.log("Starting AI Single Vision Index...");
     const btn = document.getElementById('gemini-single-index-btn');
@@ -668,26 +615,32 @@ async function startBatchIndex() {
     btn.disabled = true;
     btn.innerHTML = '<div class="gemini-loading-spinner"></div> Loading Pages...';
 
-    // Extract ALL High Res Image URLs from the document gallery
-    const imageUrls = await getHighResImageUrls();
+    const pageCount = getDocumentPageCount();
 
-    if (!imageUrls || imageUrls.length === 0) {
-        alert("Could not detect document images. Make sure the gallery is accessible.");
+    if (!pageCount || pageCount <= 0) {
+        alert("Could not detect document pages. Make sure the viewer is fully loaded.");
         resetButton(btn, '📑 Batch Vision');
         return;
     }
 
-    console.log(`Found ${imageUrls.length} pages to analyze iteratively.`);
+    console.log(`Found ${pageCount} pages to analyze iteratively.`);
 
-    let previousDataContext = null;
+    let previousDataContext = [];
 
     try {
-        for (let i = 0; i < imageUrls.length; i++) {
-            btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing Page ${i + 1}/${imageUrls.length}...`;
+        for (let i = 0; i < pageCount; i++) {
+            const pageNumber = i + 1;
+            btn.innerHTML = `<div class="gemini-loading-spinner"></div> Analyzing Page ${pageNumber}/${pageCount}...`;
 
             // 1. Navigate to the page
-            await navigateToPage(i + 1);
-            await new Promise(r => setTimeout(r, 1500)); // wait for page load and UI render
+            await navigateToPage(pageNumber);
+            await waitForViewerPageNumber(pageNumber);
+            await new Promise(r => setTimeout(r, 1200)); // let Monocle finish swapping the active tile and UI
+
+            const imageUrl = getHighResImageUrl();
+            if (!imageUrl) {
+                throw new Error(`Could not detect the current image URL for page ${pageNumber}.`);
+            }
 
             // 2. Get existing indexations for the current page
             const existingIndexations = await getExistingIndexations();
@@ -696,7 +649,7 @@ async function startBatchIndex() {
             const response = await new Promise((resolve, reject) => {
                 chrome.runtime.sendMessage({
                     action: "extractDataSingle",
-                    imageUrl: imageUrls[i],
+                    imageUrl,
                     existingNames: existingIndexations,
                     previousData: previousDataContext
                 }, (res) => {
@@ -725,7 +678,7 @@ async function startBatchIndex() {
             }
 
             // 5. Store this page's result to help with the next page
-            previousDataContext = people;
+            previousDataContext = buildPreviousPageContext(people);
 
             // Wait before navigating to the next page to ensure Monocle's debounced auto-draft doesn't crash on a missing DOM
             await new Promise(r => setTimeout(r, 2500));

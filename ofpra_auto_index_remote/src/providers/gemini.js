@@ -1,6 +1,19 @@
 export const GEMINI_PROVIDER_ID = "gemini";
 export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
 const RESIZED_IMAGE_MAX_DIM = 1500;
+const GEMINI_MAX_RETRIES = 4;
+const GEMINI_INITIAL_RETRY_DELAY_MS = 4000;
+
+function getGeminiRetryDelayMs(retryAttempt) {
+    return GEMINI_INITIAL_RETRY_DELAY_MS * Math.pow(2, retryAttempt - 1);
+}
+
+function buildGeminiRetryExhaustedError(message, details = {}) {
+    const error = new Error(message);
+    error.geminiRetriesExhausted = true;
+    Object.assign(error, details);
+    return error;
+}
 
 function parseGeminiJsonResponse(textResponse) {
     if (!textResponse) return [];
@@ -38,7 +51,6 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
 
     let response;
     let retries = 0;
-    const maxRetries = 3;
 
     while (true) {
         try {
@@ -50,11 +62,10 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
             });
             
             if (!response.ok) {
-                if ((response.status === 503 || response.status === 429) && retries < maxRetries) {
+                if ((response.status === 503 || response.status === 429) && retries < GEMINI_MAX_RETRIES) {
                     retries++;
-                    // Exponential backoff: 2s, 4s, 8s + jitter
-                    const delay = (Math.pow(2, retries) * 1000) + (Math.random() * 500);
-                    const msg = `[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay.toFixed(0)}ms... (${retries}/${maxRetries})`;
+                    const delay = getGeminiRetryDelayMs(retries);
+                    const msg = `[Gemini] ${response.status} Error (High Demand/Rate Limit). Retrying in ${delay}ms... (${retries}/${GEMINI_MAX_RETRIES})`;
                     console.warn(msg);
                     if (sendStatus) sendStatus(msg);
                     await new Promise(r => setTimeout(r, delay));
@@ -62,18 +73,35 @@ export async function extractWithGemini({ apiKey, model, base64Data, prompt, sig
                 }
                 
                 const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.error?.message || `Gemini API error (Status ${response.status})`);
+                const errorMessage = errorData.error?.message || `Gemini API error (Status ${response.status})`;
+
+                if (response.status === 503 || response.status === 429) {
+                    throw buildGeminiRetryExhaustedError(errorMessage, {
+                        statusCode: response.status,
+                        model: modelToUse
+                    });
+                }
+
+                throw new Error(errorMessage);
             }
             
             break; // Success! Break out of the loop
         } catch (error) {
-            if (error.name === 'AbortError' || retries >= maxRetries || !error.message.includes('fetch')) {
+            const isNetworkError = error instanceof TypeError || /fetch/i.test(error.message || "");
+
+            if (error.name === 'AbortError' || !isNetworkError) {
                 throw error;
             }
-            // Also retry on network failure
+
+            if (retries >= GEMINI_MAX_RETRIES) {
+                throw buildGeminiRetryExhaustedError(error.message || "Gemini network error after retries.", {
+                    model: modelToUse
+                });
+            }
+
             retries++;
-            const delay = (Math.pow(2, retries) * 1000);
-            const msg = `[Gemini] Network error. Retrying in ${delay}ms... (${retries}/${maxRetries})`;
+            const delay = getGeminiRetryDelayMs(retries);
+            const msg = `[Gemini] Network error. Retrying in ${delay}ms... (${retries}/${GEMINI_MAX_RETRIES})`;
             console.warn(msg);
             if (sendStatus) sendStatus(msg);
             await new Promise(r => setTimeout(r, delay));

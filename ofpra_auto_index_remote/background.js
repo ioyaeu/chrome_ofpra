@@ -1,6 +1,8 @@
 import { buildIndexingPrompt } from "./src/indexing-prompt.js";
 import { normalizeIndexingResponse } from "./src/indexing-schema.js";
 import { resolveProviderSettings } from "./src/provider-registry.js";
+import { GEMINI_PROVIDER_ID } from "./src/providers/gemini.js";
+import { OPENAI_DEFAULT_MODEL, openaiProvider } from "./src/providers/openai.js";
 
 // Background script for OFPRA Auto-Index
 
@@ -61,6 +63,20 @@ function sendStatus(tabId, status) {
         });
     }
     console.log("Status:", status);
+}
+
+async function extractWithProviderTimeout(provider, params, timeoutMs = 120000) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        return await provider.extract({
+            ...params,
+            signal: controller.signal
+        });
+    } finally {
+        clearTimeout(timeoutId);
+    }
 }
 
 // -----------------------------------------------------
@@ -140,22 +156,62 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             previousData: request.previousData || []
         });
 
-        sendStatus(tabId, `Sending request to ${provider.label} Vision (${model})...`);
-        const aiTimeoutId = setTimeout(() => controller.abort(), 120000);
-        const providerResponse = await provider.extract({
-            apiKey,
-            model,
-            base64Data,
-            prompt,
-            signal: controller.signal,
-            sendStatus: (status) => sendStatus(tabId, status),
-            imageUrl,
-            providerId
-        });
-        clearTimeout(aiTimeoutId);
+        let activeProvider = provider;
+        let activeModel = model;
+        let providerResponse;
+
+        try {
+            sendStatus(tabId, `Sending request to ${activeProvider.label} Vision (${activeModel})...`);
+            providerResponse = await extractWithProviderTimeout(activeProvider, {
+                apiKey,
+                model,
+                base64Data,
+                prompt,
+                sendStatus: (status) => sendStatus(tabId, status),
+                imageUrl,
+                providerId
+            });
+        } catch (error) {
+            const shouldFallbackToOpenAI = providerId === GEMINI_PROVIDER_ID && error?.geminiRetriesExhausted === true;
+
+            if (!shouldFallbackToOpenAI) {
+                throw error;
+            }
+
+            const openAIApiKey = settings.apiKeys?.openai || "";
+            if (!openAIApiKey) {
+                throw new Error(`${error.message} OpenAI fallback unavailable: missing OpenAI API Key.`);
+            }
+
+            activeProvider = openaiProvider;
+            activeModel = OPENAI_DEFAULT_MODEL;
+
+            sendStatus(
+                tabId,
+                `Gemini exhausted its retries. Falling back to ${activeProvider.label} (${activeModel}) for this page only...`
+            );
+
+            try {
+                providerResponse = await extractWithProviderTimeout(activeProvider, {
+                    apiKey: openAIApiKey,
+                    model: activeModel,
+                    base64Data,
+                    prompt,
+                    sendStatus: (status) => sendStatus(tabId, status),
+                    imageUrl,
+                    providerId: activeProvider.id
+                });
+            } catch (fallbackError) {
+                throw new Error(`${error.message} OpenAI fallback failed: ${fallbackError.message}`);
+            }
+        }
+
         const data = normalizeIndexingResponse(providerResponse);
 
-        sendStatus(tabId, `Extraction complete. Found ${Array.isArray(data) ? data.length : 1} person(s).`);
+        sendStatus(
+            tabId,
+            `Extraction complete via ${activeProvider.label} (${activeModel}). Found ${Array.isArray(data) ? data.length : 1} person(s).`
+        );
 
         sendResponse({ data: data });
     } catch (error) {
