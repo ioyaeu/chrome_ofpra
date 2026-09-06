@@ -1,5 +1,6 @@
 import { GEMINI_PROVIDER_ID, geminiProvider } from "./providers/gemini.js";
 import { MISTRAL_PROVIDER_ID, mistralProvider } from "./providers/mistral.js";
+import { OLLAMA_OCR_PROVIDER_ID, ollamaOcrProvider } from "./providers/ollama-ocr.js";
 import { OLLAMA_PROVIDER_ID, ollamaProvider } from "./providers/ollama.js";
 import { OPENAI_PROVIDER_ID, openaiProvider } from "./providers/openai.js";
 
@@ -11,7 +12,8 @@ const providers = {
     [GEMINI_PROVIDER_ID]: geminiProvider,
     [OPENAI_PROVIDER_ID]: openaiProvider,
     [MISTRAL_PROVIDER_ID]: mistralProvider,
-    [OLLAMA_PROVIDER_ID]: ollamaProvider
+    [OLLAMA_PROVIDER_ID]: ollamaProvider,
+    [OLLAMA_OCR_PROVIDER_ID]: ollamaOcrProvider
 };
 
 export function getProvider(providerId) {

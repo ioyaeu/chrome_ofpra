@@ -112,6 +112,63 @@
                 { id: "llama3.2-vision", label: "Llama 3.2 Vision" },
                 { id: "minicpm-v", label: "MiniCPM-V" }
             ]
+        },
+        "ollama-ocr": {
+            id: "ollama-ocr",
+            label: "Ollama OCR + LLM (local)",
+            apiKeyLabel: "API Key (optional)",
+            apiKeyPlaceholder: "Only needed behind an authenticating proxy",
+            requiresApiKey: false,
+            baseUrlLabel: "Ollama Server URL",
+            defaultBaseUrl: "http://localhost:11434",
+            // The provider's "model" is the interpreter: it maps the OCR transcription onto the schema.
+            modelLabel: "Interpreter model (structuring)",
+            defaultModel: "gemma4:e4b",
+            implemented: true,
+            settings: [
+                {
+                    key: "ocrModel",
+                    type: "model",
+                    catalogKey: "ocrModels",
+                    label: "OCR model (transcription)",
+                    shortPrefix: "OCR: ",
+                    defaultValue: "qwen3-vl:8b-instruct",
+                    hint: "Transcribes the page first. Measured 2026-09-06 on a real OFPRA page (typed form + handwriting): qwen3-vl:8b-instruct read 10/14 handwritten key strings in 28 s (~8 GB resident); glm-ocr:bf16 (2 GB) 8/14 in 12 s with the typed text almost verbatim; deepseek-ocr looped. Refresh lists the OCR and vision models installed on the server.",
+                    // Static fallback until Refresh has run.
+                    choices: [
+                        { id: "qwen3-vl:8b-instruct", label: "qwen3-vl:8b-instruct (best on handwriting)" },
+                        { id: "glm-ocr:bf16", label: "glm-ocr:bf16 (fast, typed text)" },
+                        { id: "deepseek-ocr:3b", label: "deepseek-ocr:3b" }
+                    ]
+                },
+                {
+                    key: "structuringInput",
+                    label: "Interpreter input",
+                    defaultValue: "text",
+                    choices: [
+                        {
+                            id: "text",
+                            label: "Transcription only (fast, any text model)",
+                            shortLabel: "Input: text",
+                            hint: "The interpreter only reads the OCR transcription; it does not need vision, so small text models qualify. Handwritten additions the OCR missed are lost."
+                        },
+                        {
+                            id: "text+image",
+                            label: "Transcription + image (vision model required)",
+                            shortLabel: "Input: text+image",
+                            hint: "The interpreter also sees the page, for layout, stamps and handwriting; it is told to trust the transcription for typed text. Costs ~1000-1500 extra tokens per page."
+                        }
+                    ]
+                },
+                ollamaThinkingSetting
+            ],
+            // Placeholder list; Refresh replaces it with the chat models installed on the server.
+            models: [
+                { id: "gemma4:e4b", label: "Gemma 4 E4B" },
+                { id: "ministral-3:14b", label: "Ministral 3 14B" },
+                { id: "gemma4:12b", label: "Gemma 4 12B" },
+                { id: "qwen3-vl", label: "Qwen3-VL" }
+            ]
         }
     };
 
@@ -128,7 +185,7 @@
         }
     };
 
-    const providerOrder = ["gemini", "openai", "mistral", "ollama"];
+    const providerOrder = ["gemini", "openai", "mistral", "ollama", "ollama-ocr"];
     const defaultProviderId = "gemini";
     const defaultImageInputPreference = "resized";
 
@@ -218,7 +275,12 @@
                 const stored = data.providerOptions[providerId] || {};
                 (providers[providerId].settings || []).forEach((setting) => {
                     const value = stored[setting.key];
-                    if (setting.choices.some((choice) => choice.id === value)) {
+                    if (setting.type === "model") {
+                        // Any installed tag is valid; the list only comes from discovery.
+                        if (typeof value === "string" && value.trim()) {
+                            providerOptions[providerId][setting.key] = value.trim();
+                        }
+                    } else if (setting.choices.some((choice) => choice.id === value)) {
                         providerOptions[providerId][setting.key] = value;
                     }
                 });
@@ -384,6 +446,10 @@
         return readJsonResponse(response);
     }
 
+    function isOllamaOcrModel(name, family) {
+        return /ocr/i.test(String(name || "")) || /ocr/i.test(String(family || ""));
+    }
+
     // Every installed tag with its capabilities. Recent Ollama builds list capabilities directly in
     // /api/tags; otherwise ask /api/show. Builds that expose neither leave capabilities null.
     async function fetchOllamaInstalledModels(apiKey, baseUrl) {
@@ -424,11 +490,29 @@
             .map((model) => toModelEntry(model.name));
     }
 
+    // "ollama-ocr": interpreters are chat models (vision or not, OCR models excluded); OCR candidates
+    // are OCR-family models first, then any other vision model.
+    async function fetchOllamaOcrPipelineModels(apiKey, baseUrl) {
+        const installed = await fetchOllamaInstalledModels(apiKey, baseUrl);
+        const isChatModel = (model) => !model.capabilities || model.capabilities.includes("completion");
+        const interpreters = installed
+            .filter((model) => isChatModel(model) && !isOllamaOcrModel(model.name, model.family))
+            .map((model) => toModelEntry(model.name));
+        const ocrFamily = installed.filter((model) => isOllamaOcrModel(model.name, model.family) && isChatModel(model));
+        const otherVision = installed.filter((model) => !isOllamaOcrModel(model.name, model.family)
+            && model.capabilities && model.capabilities.includes("vision"));
+        const ocrModels = sortModelEntries(ocrFamily.map((model) => toModelEntry(model.name)))
+            .concat(sortModelEntries(otherVision.map((model) => toModelEntry(model.name))));
+
+        return { models: interpreters, ocrModels };
+    }
+
     const modelFetchers = {
         gemini: fetchGeminiModels,
         openai: fetchOpenAiModels,
         mistral: fetchMistralModels,
-        ollama: fetchOllamaModels
+        ollama: fetchOllamaModels,
+        "ollama-ocr": fetchOllamaOcrPipelineModels
     };
 
     // Runs from the options page only: content scripts must not call provider APIs directly.
@@ -443,15 +527,24 @@
             throw new Error(`Missing ${provider.label} API key.`);
         }
 
-        const models = sortModelEntries(dedupeModelEntries(await fetchModels(apiKey, baseUrl)));
+        const fetched = await fetchModels(apiKey, baseUrl);
+        const rawModels = Array.isArray(fetched) ? fetched : fetched.models;
+        const models = sortModelEntries(dedupeModelEntries(rawModels || []));
 
         if (!models.length) {
             throw new Error(provider.requiresApiKey === false
-                ? `${provider.label} returned no vision-capable model. Pull one first, e.g. ollama pull ${provider.defaultModel}.`
+                ? `${provider.label} returned no usable model. Pull one first, e.g. ollama pull ${provider.defaultModel}.`
                 : `${provider.label} returned no usable model for this key.`);
         }
 
-        return { models, fetchedAt: Date.now() };
+        const catalog = { models, fetchedAt: Date.now() };
+        // Extra lists feed "model" settings (e.g. the OCR model of the ollama-ocr provider).
+        (provider.settings || []).forEach((setting) => {
+            if (setting.type === "model" && setting.catalogKey && !Array.isArray(fetched) && Array.isArray(fetched[setting.catalogKey])) {
+                catalog[setting.catalogKey] = dedupeModelEntries(fetched[setting.catalogKey]);
+            }
+        });
+        return catalog;
     }
 
     function normalizeModelCatalogs(data) {
@@ -466,10 +559,41 @@
 
             if (!models.length) return;
 
-            catalogs[providerId] = { models, fetchedAt: Number(entry.fetchedAt) || 0 };
+            const catalog = { models, fetchedAt: Number(entry.fetchedAt) || 0 };
+            (providers[providerId].settings || []).forEach((setting) => {
+                if (setting.type === "model" && setting.catalogKey && Array.isArray(entry[setting.catalogKey])) {
+                    catalog[setting.catalogKey] = dedupeModelEntries(entry[setting.catalogKey].map((model) => toModelEntry(model?.id, model?.label)));
+                }
+            });
+            catalogs[providerId] = catalog;
         });
 
         return catalogs;
+    }
+
+    // Choices of a provider setting: fixed list, or for "model" settings the discovered list
+    // (static fallback until Refresh has run). The current value is always present.
+    function getProviderOptionChoices(providerId, setting, catalogs, currentValue) {
+        const catalog = getModelCatalog(providerId, catalogs);
+        const discovered = setting.type === "model" && catalog && Array.isArray(catalog[setting.catalogKey]) && catalog[setting.catalogKey].length
+            ? catalog[setting.catalogKey]
+            : null;
+        const choices = (discovered || setting.choices || []).map((choice) => ({
+            id: choice.id,
+            label: choice.label || choice.id,
+            shortLabel: choice.shortLabel || (setting.shortPrefix ? `${setting.shortPrefix}${choice.label || choice.id}` : null),
+            hint: choice.hint || setting.hint || ""
+        }));
+
+        if (currentValue && !choices.some((choice) => choice.id === currentValue)) {
+            choices.push({
+                id: currentValue,
+                label: `Custom: ${currentValue}`,
+                shortLabel: setting.shortPrefix ? `${setting.shortPrefix}${currentValue}` : null,
+                hint: setting.hint || ""
+            });
+        }
+        return choices;
     }
 
     function getModelCatalog(providerId, catalogs) {
@@ -505,6 +629,7 @@
         normalizeModelCatalogs,
         getModelCatalog,
         getProviderModels,
+        getProviderOptionChoices,
         isModelCatalogStale
     };
 })(globalThis);

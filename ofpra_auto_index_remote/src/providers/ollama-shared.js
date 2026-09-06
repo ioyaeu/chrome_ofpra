@@ -25,6 +25,9 @@ export const OLLAMA_THINKING_BUDGETS = {
 // then starves the next model (Metal "Insufficient Memory" on gemma4:e4b). 32k covers the indexing
 // prompt (~2k), a 2200 px image (up to ~4k), an OCR transcription and the 16k thinking budget.
 export const OLLAMA_NUM_CTX = 32768;
+// OCR calls carry one image and a one-line prompt; 16k also stays within deepseek-ocr's 8k-trained
+// window once Ollama clamps it.
+export const OLLAMA_OCR_NUM_CTX = 16384;
 
 function buildNullableStringSchema(description) {
     return {

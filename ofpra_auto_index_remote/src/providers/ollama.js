@@ -58,7 +58,7 @@ export async function extractWithOllama({ apiKey, model, base64Data, prompt, sig
         // Measured 2026-09-05: deepseek-ocr transcribes a page perfectly with its own "Free OCR."
         // prompt but loops on the indexing prompt; glm-ocr echoes the JSON template back.
         if (isOllamaOcrModel(modelToUse, family)) {
-            throw new Error(`${error.message} Note: OCR models like ${modelToUse} transcribe text but do not follow the indexing instructions; pick a chat vision model (e.g. gemma4:e4b, qwen3-vl:8b-instruct).`);
+            throw new Error(`${error.message} Note: OCR models like ${modelToUse} transcribe text but do not follow the indexing instructions; use the "Ollama OCR + LLM" provider, or pick a chat vision model (e.g. gemma4:e4b, qwen3-vl).`);
         }
         throw error;
     }

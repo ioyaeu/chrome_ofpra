@@ -369,22 +369,25 @@ async function injectButton() {
         providerOptionsContainer.innerHTML = '';
 
         (provider.settings || []).forEach((setting) => {
+            const currentValue = values[setting.key] || setting.defaultValue;
+            // "model" settings (e.g. the OCR model) list what the options page discovered.
+            const choices = OFPRA_PROVIDER_OPTIONS.getProviderOptionChoices(providerId, setting, toolbarModelCatalogs, currentValue);
             const select = document.createElement('select');
             select.className = 'gemini-model-selector';
             select.dataset.optionKey = setting.key;
             select.style.marginLeft = '5px';
 
-            setting.choices.forEach((choice) => {
+            choices.forEach((choice) => {
                 const opt = document.createElement('option');
                 opt.value = choice.id;
                 opt.textContent = choice.shortLabel || choice.label;
                 select.appendChild(opt);
             });
-            select.value = values[setting.key] || setting.defaultValue;
+            select.value = currentValue;
 
             const refreshTitle = () => {
-                const choice = setting.choices.find((entry) => entry.id === select.value) || setting.choices[0];
-                select.title = `${setting.label} (${provider.label}) - ${choice.hint || choice.label}`;
+                const choice = choices.find((entry) => entry.id === select.value) || choices[0];
+                select.title = `${setting.label} (${provider.label}) - ${(choice && (choice.hint || choice.label)) || ''}`;
             };
             select.onchange = () => {
                 currentProviderSettings.providerOptions[providerId] = currentProviderSettings.providerOptions[providerId] || {};

@@ -6,6 +6,7 @@ const baseUrlInput = document.getElementById("baseUrl");
 const baseUrlLabel = document.getElementById("baseUrlLabel");
 const baseUrlHint = document.getElementById("baseUrlHint");
 const modelSelect = document.getElementById("model");
+const modelFieldLabel = document.querySelector('label[for="model"]');
 const customModelField = document.getElementById("customModelField");
 const customModelInput = document.getElementById("customModel");
 const providerOptionsFields = document.getElementById("providerOptionsFields");
@@ -127,6 +128,9 @@ function renderProviderOptionFields(providerId) {
 
     providerOptionsFields.innerHTML = "";
     (provider.settings || []).forEach((setting) => {
+        const currentValue = values[setting.key] || setting.defaultValue;
+        // "model" settings list what Refresh discovered (static fallback before that).
+        const choices = OFPRA_PROVIDER_OPTIONS.getProviderOptionChoices(providerId, setting, modelCatalogs, currentValue);
         const field = document.createElement("div");
         field.className = "field";
 
@@ -137,19 +141,19 @@ function renderProviderOptionFields(providerId) {
         const select = document.createElement("select");
         select.id = `providerOption-${setting.key}`;
         select.dataset.optionKey = setting.key;
-        setting.choices.forEach((choice) => {
+        choices.forEach((choice) => {
             const option = document.createElement("option");
             option.value = choice.id;
             option.textContent = choice.label;
             select.appendChild(option);
         });
-        select.value = values[setting.key] || setting.defaultValue;
+        select.value = currentValue;
 
         const hint = document.createElement("div");
         hint.className = "hint";
         const refreshHint = () => {
-            const choice = setting.choices.find((entry) => entry.id === select.value) || setting.choices[0];
-            hint.textContent = choice.hint || "";
+            const choice = choices.find((entry) => entry.id === select.value) || choices[0];
+            hint.textContent = (choice && choice.hint) || setting.hint || "";
         };
         select.addEventListener("change", () => {
             syncCurrentProviderInputsIntoState();
@@ -216,6 +220,7 @@ function refreshProviderFields() {
     const selectedModel = currentSettings.selectedModelByProvider[providerId] || provider.defaultModel;
 
     apiKeyLabel.textContent = `${provider.apiKeyLabel}:`;
+    modelFieldLabel.textContent = `${provider.modelLabel || "Model"}:`;
     apiKeyInput.placeholder = provider.apiKeyPlaceholder;
     apiKeyInput.value = currentSettings.apiKeys[providerId] || "";
     if (provider.defaultBaseUrl) {
@@ -286,14 +291,14 @@ async function testMistralConnection(apiKey, model) {
     }
 }
 
-async function testOllamaConnection(apiKey, model, baseUrl) {
+// POST on purpose: it carries the Origin header exactly like the extraction call,
+// so an OLLAMA_ORIGINS misconfiguration shows up here instead of mid-indexing.
+async function probeOllamaModel(apiKey, model, baseUrl) {
     const headers = { "Content-Type": "application/json" };
     if (apiKey) {
         headers.Authorization = `Bearer ${apiKey}`;
     }
 
-    // POST on purpose: it carries the Origin header exactly like the extraction call,
-    // so an OLLAMA_ORIGINS misconfiguration shows up here instead of mid-indexing.
     let response;
     try {
         response = await fetch(`${baseUrl}/api/show`, { method: "POST", headers, body: JSON.stringify({ model }) });
@@ -311,8 +316,31 @@ async function testOllamaConnection(apiKey, model, baseUrl) {
     if (!response.ok) {
         throw new Error(result.error || `Ollama returned HTTP ${response.status}`);
     }
-    if (Array.isArray(result.capabilities) && !OFPRA_PROVIDER_OPTIONS.isOllamaVisionModel(model, result.capabilities, result.details?.family)) {
-        throw new Error(`Model ${model} has no vision capability; pick a vision model.`);
+    return {
+        capabilities: Array.isArray(result.capabilities) ? result.capabilities : null,
+        family: result.details?.family || ""
+    };
+}
+
+function assertOllamaVision(model, info, role) {
+    if (info.capabilities && !OFPRA_PROVIDER_OPTIONS.isOllamaVisionModel(model, info.capabilities, info.family)) {
+        throw new Error(`${role} ${model} has no vision capability; pick a vision model.`);
+    }
+}
+
+async function testOllamaConnection(apiKey, model, baseUrl) {
+    assertOllamaVision(model, await probeOllamaModel(apiKey, model, baseUrl), "Model");
+}
+
+async function testOllamaOcrConnection(apiKey, model, baseUrl, options) {
+    const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig("ollama-ocr");
+    const ocrSetting = provider.settings.find((setting) => setting.key === "ocrModel");
+    const ocrModel = (options.ocrModel || "").trim() || ocrSetting.defaultValue;
+
+    assertOllamaVision(ocrModel, await probeOllamaModel(apiKey, ocrModel, baseUrl), "OCR model");
+    const interpreter = await probeOllamaModel(apiKey, model, baseUrl);
+    if (options.structuringInput === "text+image") {
+        assertOllamaVision(model, interpreter, "Interpreter");
     }
 }
 
@@ -369,6 +397,7 @@ refreshModelsButton.addEventListener("click", async () => {
         renderModelOptions(providerId, selectedModel);
         refreshModelCatalogHint(providerId);
         syncCurrentProviderInputsIntoState();
+        renderProviderOptionFields(providerId);
 
         status.textContent = `${modelCatalogs[providerId].models.length} ${provider.label} models loaded.`;
         status.style.color = "green";
@@ -444,11 +473,15 @@ document.getElementById("test").addEventListener("click", async () => {
             await testMistralConnection(apiKey, model);
         } else if (providerId === "ollama") {
             await testOllamaConnection(apiKey, model, baseUrl);
+        } else if (providerId === "ollama-ocr") {
+            await testOllamaOcrConnection(apiKey, model, baseUrl, currentSettings.providerOptions["ollama-ocr"] || {});
         } else {
             throw new Error(`Unknown provider: ${providerId}`);
         }
 
-        status.textContent = `Connection Successful! Model ${model} is available for ${provider.label}.`;
+        status.textContent = providerId === "ollama-ocr"
+            ? `Connection Successful! OCR model ${(currentSettings.providerOptions["ollama-ocr"] || {}).ocrModel || "deepseek-ocr:3b"} and interpreter ${model} are available.`
+            : `Connection Successful! Model ${model} is available for ${provider.label}.`;
         status.style.color = "green";
     } catch (e) {
         status.textContent = `Test Failed: ${e.message}`;
