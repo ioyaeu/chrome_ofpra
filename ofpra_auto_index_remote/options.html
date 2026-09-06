@@ -73,6 +73,34 @@
             background: var(--ofpra-primary-dark);
         }
 
+        .model-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .model-row select {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .refresh-button {
+            padding: 8px 10px;
+            background: var(--ofpra-secondary);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .refresh-button:hover {
+            background: var(--ofpra-secondary);
+            filter: brightness(0.92);
+        }
+
+        .refresh-button[disabled] {
+            opacity: 0.6;
+            cursor: progress;
+        }
+
         .status {
             margin-top: 10px;
             color: green;
@@ -115,7 +143,11 @@
     </div>
     <div class="field">
         <label for="model">Model:</label>
-        <select id="model"></select>
+        <div class="model-row">
+            <select id="model"></select>
+            <button type="button" id="refreshModels" class="refresh-button" title="Fetch the model list from the provider API">&#8635; Refresh</button>
+        </div>
+        <div id="modelCatalogHint" class="hint"></div>
     </div>
     <div class="field" id="customModelField" style="display: none;">
         <label for="customModel">Custom Model ID:</label>

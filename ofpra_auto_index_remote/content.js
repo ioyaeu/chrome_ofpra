@@ -19,6 +19,20 @@ chrome.runtime.onMessage.addListener((message) => {
     }
 });
 
+// Model lists fetched from the provider APIs on the options page, shared by every toolbar injection.
+let toolbarModelCatalogs = {};
+let refreshToolbarModelOptions = () => { };
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+    const catalogChange = areaName === 'local' ? changes[OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey] : null;
+    if (!catalogChange) return;
+
+    toolbarModelCatalogs = OFPRA_PROVIDER_OPTIONS.normalizeModelCatalogs({
+        [OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey]: catalogChange.newValue
+    });
+    refreshToolbarModelOptions();
+});
+
 // Helper to wait for elements
 function waitForElm(selector) {
     return new Promise(resolve => {
@@ -324,10 +338,11 @@ async function injectButton() {
 
     const renderModelOptions = (providerId, selectedModel) => {
         const provider = getProviderConfig(providerId);
-        const knownModelIds = provider.models.map((model) => model.id);
+        const availableModels = OFPRA_PROVIDER_OPTIONS.getProviderModels(providerId, toolbarModelCatalogs);
+        const knownModelIds = availableModels.map((model) => model.id);
         modelSelect.innerHTML = '';
 
-        provider.models.forEach((model) => {
+        availableModels.forEach((model) => {
             const opt = document.createElement('option');
             opt.value = model.id;
             opt.textContent = model.label;
@@ -344,21 +359,29 @@ async function injectButton() {
         modelSelect.value = selectedModel || provider.defaultModel;
     };
 
-    chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys', 'imageInputPreference'], (data) => {
-        currentProviderSettings = normalizeProviderSettings(data);
-        providerSelect.value = currentProviderSettings.selectedProvider;
+    const renderCurrentModelOptions = () => {
         renderModelOptions(
             currentProviderSettings.selectedProvider,
             currentProviderSettings.selectedModelByProvider[currentProviderSettings.selectedProvider]
         );
+    };
+
+    // The latest injected toolbar owns the shared re-render hook.
+    refreshToolbarModelOptions = renderCurrentModelOptions;
+
+    chrome.storage.local.get(OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey, (localData) => {
+        toolbarModelCatalogs = OFPRA_PROVIDER_OPTIONS.normalizeModelCatalogs(localData);
+
+        chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys', 'imageInputPreference'], (data) => {
+            currentProviderSettings = normalizeProviderSettings(data);
+            providerSelect.value = currentProviderSettings.selectedProvider;
+            renderCurrentModelOptions();
+        });
     });
 
     providerSelect.onchange = () => {
         currentProviderSettings.selectedProvider = providerSelect.value;
-        renderModelOptions(
-            currentProviderSettings.selectedProvider,
-            currentProviderSettings.selectedModelByProvider[currentProviderSettings.selectedProvider]
-        );
+        renderCurrentModelOptions();
         chrome.storage.sync.set(buildProviderStoragePayload(currentProviderSettings));
     };
 

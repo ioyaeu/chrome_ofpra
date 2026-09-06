@@ -7,10 +7,13 @@ const customModelInput = document.getElementById("customModel");
 const imageInputPreferenceSelect = document.getElementById("imageInputPreference");
 const imageInputPreferenceHint = document.getElementById("imageInputPreferenceHint");
 const providerHint = document.getElementById("providerHint");
+const refreshModelsButton = document.getElementById("refreshModels");
+const modelCatalogHint = document.getElementById("modelCatalogHint");
 const status = document.getElementById("status");
 
 let currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings({});
 let lastRenderedProviderId = currentSettings.selectedProvider;
+let modelCatalogs = {};
 
 function persistCurrentSettings() {
     syncCurrentProviderInputsIntoState();
@@ -58,10 +61,11 @@ function renderProviderOptions() {
 
 function renderModelOptions(providerId, selectedModel) {
     const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
-    const knownModelIds = provider.models.map((model) => model.id);
+    const availableModels = OFPRA_PROVIDER_OPTIONS.getProviderModels(providerId, modelCatalogs);
+    const knownModelIds = availableModels.map((model) => model.id);
 
     modelSelect.innerHTML = "";
-    provider.models.forEach((model) => {
+    availableModels.forEach((model) => {
         const option = document.createElement("option");
         option.value = model.id;
         option.textContent = model.label;
@@ -83,6 +87,32 @@ function renderModelOptions(providerId, selectedModel) {
         customModelField.style.display = "none";
         customModelInput.value = "";
     }
+}
+
+function persistModelCatalogs() {
+    return new Promise((resolve, reject) => {
+        chrome.storage.local.set({ [OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey]: modelCatalogs }, () => {
+            if (chrome.runtime.lastError) {
+                reject(new Error(chrome.runtime.lastError.message));
+                return;
+            }
+            resolve();
+        });
+    });
+}
+
+function refreshModelCatalogHint(providerId) {
+    const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+    const catalog = OFPRA_PROVIDER_OPTIONS.getModelCatalog(providerId, modelCatalogs);
+
+    if (!catalog) {
+        modelCatalogHint.textContent = `Built-in list for ${provider.label} (${provider.models.length} models). Refresh to load the live list from the API.`;
+        return;
+    }
+
+    const fetchedAt = new Date(catalog.fetchedAt).toLocaleString();
+    const staleSuffix = OFPRA_PROVIDER_OPTIONS.isModelCatalogStale(catalog) ? " - refresh recommended" : "";
+    modelCatalogHint.textContent = `${catalog.models.length} models fetched from ${provider.label} on ${fetchedAt}${staleSuffix}.`;
 }
 
 function renderImageInputPreferenceOptions() {
@@ -117,6 +147,7 @@ function refreshProviderFields() {
         ? `Configured provider: ${provider.label}`
         : `${provider.label} is prepared in the UI but not wired into extraction yet.`;
     renderModelOptions(providerId, selectedModel);
+    refreshModelCatalogHint(providerId);
     lastRenderedProviderId = providerId;
 }
 
@@ -189,6 +220,36 @@ imageInputPreferenceSelect.addEventListener("change", () => {
     refreshImageInputPreferenceField();
 });
 
+refreshModelsButton.addEventListener("click", async () => {
+    syncCurrentProviderInputsIntoState();
+
+    const providerId = getCurrentProviderId();
+    const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+    const apiKey = currentSettings.apiKeys[providerId];
+    const selectedModel = currentSettings.selectedModelByProvider[providerId];
+
+    refreshModelsButton.disabled = true;
+    status.textContent = `Fetching ${provider.label} models...`;
+    status.style.color = "blue";
+
+    try {
+        modelCatalogs[providerId] = await OFPRA_PROVIDER_OPTIONS.fetchProviderModels(providerId, apiKey);
+        await persistModelCatalogs();
+
+        renderModelOptions(providerId, selectedModel);
+        refreshModelCatalogHint(providerId);
+        syncCurrentProviderInputsIntoState();
+
+        status.textContent = `${modelCatalogs[providerId].models.length} ${provider.label} models loaded.`;
+        status.style.color = "green";
+    } catch (error) {
+        status.textContent = `Model refresh failed: ${error.message}`;
+        status.style.color = "red";
+    } finally {
+        refreshModelsButton.disabled = false;
+    }
+});
+
 document.getElementById("save").addEventListener("click", () => {
     persistCurrentSettings().then(() => {
         status.textContent = "Settings saved!";
@@ -200,13 +261,17 @@ document.getElementById("save").addEventListener("click", () => {
     });
 });
 
-chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys", "imageInputPreference"], (data) => {
-    currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
-    renderProviderOptions();
-    renderImageInputPreferenceOptions();
-    providerSelect.value = currentSettings.selectedProvider;
-    refreshImageInputPreferenceField();
-    refreshProviderFields();
+chrome.storage.local.get(OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey, (localData) => {
+    modelCatalogs = OFPRA_PROVIDER_OPTIONS.normalizeModelCatalogs(localData);
+
+    chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys", "imageInputPreference"], (data) => {
+        currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
+        renderProviderOptions();
+        renderImageInputPreferenceOptions();
+        providerSelect.value = currentSettings.selectedProvider;
+        refreshImageInputPreferenceField();
+        refreshProviderFields();
+    });
 });
 
 document.getElementById("test").addEventListener("click", async () => {

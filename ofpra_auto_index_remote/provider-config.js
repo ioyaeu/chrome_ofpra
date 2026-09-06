@@ -160,6 +160,149 @@
         };
     }
 
+    const modelCatalogStorageKey = "providerModelCatalogs";
+    const modelCatalogMaxAgeMs = 24 * 60 * 60 * 1000;
+
+    const supportedOpenAiModelPattern = /^(gpt-|o1|o3|o4|chatgpt-)/i;
+    const excludedOpenAiModelPattern = /embedding|moderation|tts|whisper|audio|realtime|transcribe|image|dall-e|sora|search|davinci|babbage|instruct/i;
+    const excludedGeminiModelPattern = /embedding|aqa|imagen|veo|tts|learnlm|gemma/i;
+
+    function toModelEntry(id, label) {
+        return { id, label: label || id };
+    }
+
+    function dedupeModelEntries(models) {
+        const seen = new Set();
+        return models.filter((model) => {
+            if (!model || !model.id || seen.has(model.id)) return false;
+            seen.add(model.id);
+            return true;
+        });
+    }
+
+    function sortModelEntries(models) {
+        return models.slice().sort((a, b) => a.id.localeCompare(b.id));
+    }
+
+    async function readJsonResponse(response) {
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            throw new Error(payload?.error?.message || payload?.message || `HTTP ${response.status}`);
+        }
+        return payload;
+    }
+
+    async function fetchGeminiModels(apiKey) {
+        const collected = [];
+        let pageToken = "";
+
+        for (let page = 0; page < 5; page += 1) {
+            const url = new URL("https://generativelanguage.googleapis.com/v1beta/models");
+            url.searchParams.set("key", apiKey);
+            url.searchParams.set("pageSize", "200");
+            if (pageToken) url.searchParams.set("pageToken", pageToken);
+
+            const payload = await readJsonResponse(await fetch(url.toString()));
+
+            (payload.models || []).forEach((model) => {
+                const id = String(model.name || "").replace(/^models\//, "");
+                const generationMethods = model.supportedGenerationMethods || [];
+
+                if (!id || !generationMethods.includes("generateContent")) return;
+                if (excludedGeminiModelPattern.test(id)) return;
+
+                collected.push(toModelEntry(id, model.displayName));
+            });
+
+            pageToken = payload.nextPageToken || "";
+            if (!pageToken) break;
+        }
+
+        return collected;
+    }
+
+    async function fetchOpenAiModels(apiKey) {
+        const payload = await readJsonResponse(await fetch("https://api.openai.com/v1/models", {
+            headers: { Authorization: `Bearer ${apiKey}` }
+        }));
+
+        return (payload.data || [])
+            .map((model) => String(model?.id || ""))
+            .filter((id) => id && supportedOpenAiModelPattern.test(id) && !excludedOpenAiModelPattern.test(id))
+            .map((id) => toModelEntry(id));
+    }
+
+    async function fetchMistralModels(apiKey) {
+        const payload = await readJsonResponse(await fetch("https://api.mistral.ai/v1/models", {
+            headers: { Authorization: `Bearer ${apiKey}` }
+        }));
+
+        return (payload.data || [])
+            .filter((model) => model?.capabilities?.vision === true || /ocr/i.test(String(model?.id || "")))
+            .map((model) => toModelEntry(String(model.id), model.name));
+    }
+
+    const modelFetchers = {
+        gemini: fetchGeminiModels,
+        openai: fetchOpenAiModels,
+        mistral: fetchMistralModels
+    };
+
+    // Runs from the options page only: content scripts must not call provider APIs directly.
+    async function fetchProviderModels(providerId, apiKey) {
+        const provider = getProviderConfig(providerId);
+        const fetchModels = modelFetchers[provider.id];
+
+        if (!fetchModels) {
+            throw new Error(`Model discovery is not available for ${provider.label}.`);
+        }
+        if (!apiKey) {
+            throw new Error(`Missing ${provider.label} API key.`);
+        }
+
+        const models = sortModelEntries(dedupeModelEntries(await fetchModels(apiKey)));
+
+        if (!models.length) {
+            throw new Error(`${provider.label} returned no usable model for this key.`);
+        }
+
+        return { models, fetchedAt: Date.now() };
+    }
+
+    function normalizeModelCatalogs(data) {
+        const stored = (data && data[modelCatalogStorageKey]) || data || {};
+        const catalogs = {};
+
+        providerOrder.forEach((providerId) => {
+            const entry = stored[providerId];
+            const models = Array.isArray(entry && entry.models)
+                ? dedupeModelEntries(entry.models.map((model) => toModelEntry(model?.id, model?.label)))
+                : [];
+
+            if (!models.length) return;
+
+            catalogs[providerId] = { models, fetchedAt: Number(entry.fetchedAt) || 0 };
+        });
+
+        return catalogs;
+    }
+
+    function getModelCatalog(providerId, catalogs) {
+        const provider = getProviderConfig(providerId);
+        return (catalogs && catalogs[provider.id]) || null;
+    }
+
+    function getProviderModels(providerId, catalogs) {
+        const provider = getProviderConfig(providerId);
+        const catalog = getModelCatalog(provider.id, catalogs);
+        return catalog ? catalog.models : provider.models;
+    }
+
+    function isModelCatalogStale(catalog) {
+        return !catalog || !catalog.fetchedAt || (Date.now() - catalog.fetchedAt) > modelCatalogMaxAgeMs;
+    }
+
     global.OFPRA_PROVIDER_OPTIONS = {
         providers,
         imageInputPreferences,
@@ -168,6 +311,13 @@
         defaultImageInputPreference,
         getProviderConfig,
         normalizeStoredSettings,
-        buildStoragePayload
+        buildStoragePayload,
+        modelCatalogStorageKey,
+        modelCatalogMaxAgeMs,
+        fetchProviderModels,
+        normalizeModelCatalogs,
+        getModelCatalog,
+        getProviderModels,
+        isModelCatalogStale
     };
 })(globalThis);
