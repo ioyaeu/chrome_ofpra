@@ -1,5 +1,6 @@
 import { GEMINI_PROVIDER_ID, geminiProvider } from "./providers/gemini.js";
 import { MISTRAL_PROVIDER_ID, mistralProvider } from "./providers/mistral.js";
+import { OLLAMA_PROVIDER_ID, ollamaProvider } from "./providers/ollama.js";
 import { OPENAI_PROVIDER_ID, openaiProvider } from "./providers/openai.js";
 
 const GEMINI_DEPRECATED_MODEL_ALIASES = {
@@ -9,7 +10,8 @@ const GEMINI_DEPRECATED_MODEL_ALIASES = {
 const providers = {
     [GEMINI_PROVIDER_ID]: geminiProvider,
     [OPENAI_PROVIDER_ID]: openaiProvider,
-    [MISTRAL_PROVIDER_ID]: mistralProvider
+    [MISTRAL_PROVIDER_ID]: mistralProvider,
+    [OLLAMA_PROVIDER_ID]: ollamaProvider
 };
 
 export function getProvider(providerId) {
@@ -27,11 +29,16 @@ export function resolveProviderSettings(settings = {}) {
     const model = resolvedProviderId === GEMINI_PROVIDER_ID
         ? (GEMINI_DEPRECATED_MODEL_ALIASES[rawModel] || rawModel)
         : rawModel;
+    // Only self-hosted providers expose a configurable endpoint.
+    const storedBaseUrl = String(settings.baseUrls?.[resolvedProviderId] || "").trim().replace(/\/+$/, "");
+    const baseUrl = provider.defaultBaseUrl ? (storedBaseUrl || provider.defaultBaseUrl) : null;
 
     return {
         provider,
         providerId: resolvedProviderId,
         apiKey,
-        model
+        model,
+        baseUrl,
+        providerOptions: settings.providerOptions?.[resolvedProviderId] || {}
     };
 }

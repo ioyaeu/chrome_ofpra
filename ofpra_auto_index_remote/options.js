@@ -1,9 +1,14 @@
 const providerSelect = document.getElementById("provider");
 const apiKeyInput = document.getElementById("apiKey");
 const apiKeyLabel = document.getElementById("apiKeyLabel");
+const baseUrlField = document.getElementById("baseUrlField");
+const baseUrlInput = document.getElementById("baseUrl");
+const baseUrlLabel = document.getElementById("baseUrlLabel");
+const baseUrlHint = document.getElementById("baseUrlHint");
 const modelSelect = document.getElementById("model");
 const customModelField = document.getElementById("customModelField");
 const customModelInput = document.getElementById("customModel");
+const providerOptionsFields = document.getElementById("providerOptionsFields");
 const imageInputPreferenceSelect = document.getElementById("imageInputPreference");
 const imageInputPreferenceHint = document.getElementById("imageInputPreferenceHint");
 const providerHint = document.getElementById("providerHint");
@@ -39,6 +44,32 @@ function getCurrentProvider() {
 
 function getCurrentImageInputPreference() {
     return imageInputPreferenceSelect.value || OFPRA_PROVIDER_OPTIONS.defaultImageInputPreference;
+}
+
+function getCurrentBaseUrl() {
+    const provider = getCurrentProvider();
+    return provider.defaultBaseUrl
+        ? OFPRA_PROVIDER_OPTIONS.normalizeBaseUrl(baseUrlInput.value, provider.defaultBaseUrl)
+        : null;
+}
+
+// Self-hosted endpoints outside the manifest's localhost grants need a runtime host permission.
+// Must be called synchronously from a click handler so Chrome still sees the user gesture.
+async function ensureBaseUrlPermission(baseUrl) {
+    if (!baseUrl || !chrome.permissions) return true;
+
+    let origin;
+    try {
+        origin = `${new URL(baseUrl).origin}/*`;
+    } catch {
+        throw new Error(`Invalid server URL: ${baseUrl}`);
+    }
+
+    const granted = await chrome.permissions.request({ origins: [origin] });
+    if (!granted) {
+        throw new Error(`Access to ${origin} was not granted; the extension cannot reach this server.`);
+    }
+    return true;
 }
 
 function getCurrentModelValue() {
@@ -87,6 +118,50 @@ function renderModelOptions(providerId, selectedModel) {
         customModelField.style.display = "none";
         customModelInput.value = "";
     }
+}
+
+// Provider-specific selects (e.g. Ollama "Thinking"), declared in provider.settings.
+function renderProviderOptionFields(providerId) {
+    const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
+    const values = currentSettings.providerOptions[providerId] || {};
+
+    providerOptionsFields.innerHTML = "";
+    (provider.settings || []).forEach((setting) => {
+        const field = document.createElement("div");
+        field.className = "field";
+
+        const label = document.createElement("label");
+        label.htmlFor = `providerOption-${setting.key}`;
+        label.textContent = `${setting.label} (${provider.label}):`;
+
+        const select = document.createElement("select");
+        select.id = `providerOption-${setting.key}`;
+        select.dataset.optionKey = setting.key;
+        setting.choices.forEach((choice) => {
+            const option = document.createElement("option");
+            option.value = choice.id;
+            option.textContent = choice.label;
+            select.appendChild(option);
+        });
+        select.value = values[setting.key] || setting.defaultValue;
+
+        const hint = document.createElement("div");
+        hint.className = "hint";
+        const refreshHint = () => {
+            const choice = setting.choices.find((entry) => entry.id === select.value) || setting.choices[0];
+            hint.textContent = choice.hint || "";
+        };
+        select.addEventListener("change", () => {
+            syncCurrentProviderInputsIntoState();
+            refreshHint();
+        });
+        refreshHint();
+
+        field.appendChild(label);
+        field.appendChild(select);
+        field.appendChild(hint);
+        providerOptionsFields.appendChild(field);
+    });
 }
 
 function persistModelCatalogs() {
@@ -143,11 +218,21 @@ function refreshProviderFields() {
     apiKeyLabel.textContent = `${provider.apiKeyLabel}:`;
     apiKeyInput.placeholder = provider.apiKeyPlaceholder;
     apiKeyInput.value = currentSettings.apiKeys[providerId] || "";
+    if (provider.defaultBaseUrl) {
+        baseUrlLabel.textContent = `${provider.baseUrlLabel || "Server URL"}:`;
+        baseUrlInput.placeholder = provider.defaultBaseUrl;
+        baseUrlInput.value = currentSettings.baseUrls[providerId] || provider.defaultBaseUrl;
+        baseUrlHint.textContent = `Models must be pulled first (ollama pull <model>), and Ollama must allow this extension: OLLAMA_ORIGINS="chrome-extension://${chrome.runtime.id}" (Test Connection checks it). A non-localhost URL asks for extra host access when saved.`;
+        baseUrlField.style.display = "block";
+    } else {
+        baseUrlField.style.display = "none";
+    }
     providerHint.textContent = provider.implemented
         ? `Configured provider: ${provider.label}`
         : `${provider.label} is prepared in the UI but not wired into extraction yet.`;
     renderModelOptions(providerId, selectedModel);
     refreshModelCatalogHint(providerId);
+    renderProviderOptionFields(providerId);
     lastRenderedProviderId = providerId;
 }
 
@@ -156,6 +241,14 @@ function syncCurrentProviderInputsIntoState() {
     currentSettings.selectedProvider = providerId;
     currentSettings.apiKeys[providerId] = apiKeyInput.value.trim();
     currentSettings.selectedModelByProvider[providerId] = getCurrentModelValue() || OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId).defaultModel;
+    const baseUrl = getCurrentBaseUrl();
+    if (baseUrl) {
+        currentSettings.baseUrls[providerId] = baseUrl;
+    }
+    providerOptionsFields.querySelectorAll("select[data-option-key]").forEach((select) => {
+        currentSettings.providerOptions[providerId] = currentSettings.providerOptions[providerId] || {};
+        currentSettings.providerOptions[providerId][select.dataset.optionKey] = select.value;
+    });
     currentSettings.imageInputPreference = getCurrentImageInputPreference();
 }
 
@@ -193,6 +286,36 @@ async function testMistralConnection(apiKey, model) {
     }
 }
 
+async function testOllamaConnection(apiKey, model, baseUrl) {
+    const headers = { "Content-Type": "application/json" };
+    if (apiKey) {
+        headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    // POST on purpose: it carries the Origin header exactly like the extraction call,
+    // so an OLLAMA_ORIGINS misconfiguration shows up here instead of mid-indexing.
+    let response;
+    try {
+        response = await fetch(`${baseUrl}/api/show`, { method: "POST", headers, body: JSON.stringify({ model }) });
+    } catch (error) {
+        throw new Error(`Cannot reach Ollama at ${baseUrl} (${error.message}). Is it running?`);
+    }
+
+    if (response.status === 403) {
+        throw new Error(OFPRA_PROVIDER_OPTIONS.buildOllamaOriginHint());
+    }
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+        throw new Error(`Model ${model} is not installed on this Ollama server. Run: ollama pull ${model}`);
+    }
+    if (!response.ok) {
+        throw new Error(result.error || `Ollama returned HTTP ${response.status}`);
+    }
+    if (Array.isArray(result.capabilities) && !OFPRA_PROVIDER_OPTIONS.isOllamaVisionModel(model, result.capabilities, result.details?.family)) {
+        throw new Error(`Model ${model} has no vision capability; pick a vision model.`);
+    }
+}
+
 providerSelect.addEventListener("change", () => {
     currentSettings.apiKeys[lastRenderedProviderId] = apiKeyInput.value.trim();
     currentSettings.selectedModelByProvider[lastRenderedProviderId] = getCurrentModelValue() || OFPRA_PROVIDER_OPTIONS.getProviderConfig(lastRenderedProviderId).defaultModel;
@@ -215,6 +338,10 @@ apiKeyInput.addEventListener("input", () => {
     syncCurrentProviderInputsIntoState();
 });
 
+baseUrlInput.addEventListener("input", () => {
+    syncCurrentProviderInputsIntoState();
+});
+
 imageInputPreferenceSelect.addEventListener("change", () => {
     syncCurrentProviderInputsIntoState();
     refreshImageInputPreferenceField();
@@ -226,14 +353,17 @@ refreshModelsButton.addEventListener("click", async () => {
     const providerId = getCurrentProviderId();
     const provider = OFPRA_PROVIDER_OPTIONS.getProviderConfig(providerId);
     const apiKey = currentSettings.apiKeys[providerId];
+    const baseUrl = currentSettings.baseUrls[providerId] || null;
     const selectedModel = currentSettings.selectedModelByProvider[providerId];
+    const permissionRequest = ensureBaseUrlPermission(baseUrl);
 
     refreshModelsButton.disabled = true;
     status.textContent = `Fetching ${provider.label} models...`;
     status.style.color = "blue";
 
     try {
-        modelCatalogs[providerId] = await OFPRA_PROVIDER_OPTIONS.fetchProviderModels(providerId, apiKey);
+        await permissionRequest;
+        modelCatalogs[providerId] = await OFPRA_PROVIDER_OPTIONS.fetchProviderModels(providerId, apiKey, baseUrl);
         await persistModelCatalogs();
 
         renderModelOptions(providerId, selectedModel);
@@ -251,7 +381,10 @@ refreshModelsButton.addEventListener("click", async () => {
 });
 
 document.getElementById("save").addEventListener("click", () => {
-    persistCurrentSettings().then(() => {
+    syncCurrentProviderInputsIntoState();
+    const permissionRequest = ensureBaseUrlPermission(currentSettings.baseUrls[getCurrentProviderId()] || null);
+
+    permissionRequest.then(() => persistCurrentSettings()).then(() => {
         status.textContent = "Settings saved!";
         status.style.color = "green";
         setTimeout(() => { status.textContent = ""; }, 2000);
@@ -264,7 +397,7 @@ document.getElementById("save").addEventListener("click", () => {
 chrome.storage.local.get(OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey, (localData) => {
     modelCatalogs = OFPRA_PROVIDER_OPTIONS.normalizeModelCatalogs(localData);
 
-    chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys", "imageInputPreference"], (data) => {
+    chrome.storage.sync.get(["apiKey", "selectedModel", "selectedProvider", "selectedModelByProvider", "apiKeys", "baseUrls", "providerOptions", "imageInputPreference"], (data) => {
         currentSettings = OFPRA_PROVIDER_OPTIONS.normalizeStoredSettings(data);
         renderProviderOptions();
         renderImageInputPreferenceOptions();
@@ -275,7 +408,11 @@ chrome.storage.local.get(OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey, (localDa
 });
 
 document.getElementById("test").addEventListener("click", async () => {
+    syncCurrentProviderInputsIntoState();
+    const permissionRequest = ensureBaseUrlPermission(currentSettings.baseUrls[getCurrentProviderId()] || null);
+
     try {
+        await permissionRequest;
         await persistCurrentSettings();
     } catch (error) {
         status.textContent = `Save failed before test: ${error.message}`;
@@ -286,12 +423,13 @@ document.getElementById("test").addEventListener("click", async () => {
     const providerId = getCurrentProviderId();
     const provider = getCurrentProvider();
     const apiKey = currentSettings.apiKeys[providerId];
+    const baseUrl = currentSettings.baseUrls[providerId] || null;
     const model = currentSettings.selectedModelByProvider[providerId];
 
     status.textContent = `Testing ${provider.label} / ${model}...`;
     status.style.color = "blue";
 
-    if (!apiKey) {
+    if (!apiKey && provider.requiresApiKey !== false) {
         status.textContent = `Missing ${provider.label} API key.`;
         status.style.color = "red";
         return;
@@ -304,6 +442,8 @@ document.getElementById("test").addEventListener("click", async () => {
             await testOpenAIConnection(apiKey, model);
         } else if (providerId === "mistral") {
             await testMistralConnection(apiKey, model);
+        } else if (providerId === "ollama") {
+            await testOllamaConnection(apiKey, model, baseUrl);
         } else {
             throw new Error(`Unknown provider: ${providerId}`);
         }

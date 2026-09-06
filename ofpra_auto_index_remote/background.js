@@ -65,7 +65,7 @@ function sendStatus(tabId, status) {
     console.log("Status:", status);
 }
 
-async function extractWithProviderTimeout(provider, params, timeoutMs = 120000) {
+async function extractWithProviderTimeout(provider, params, timeoutMs = provider.requestTimeoutMs || 120000) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -93,9 +93,11 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             "selectedProvider",
             "selectedModelByProvider",
             "apiKeys",
+            "baseUrls",
+            "providerOptions",
             "imageInputPreference"
         ]);
-        const { provider, providerId, apiKey, model } = resolveProviderSettings(settings);
+        const { provider, providerId, apiKey, model, baseUrl, providerOptions } = resolveProviderSettings(settings);
         const imageInputPreference = settings.imageInputPreference === "full" ? "full" : "resized";
 
         if (provider.id !== providerId) {
@@ -103,7 +105,7 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             return;
         }
 
-        if (!apiKey) {
+        if (!apiKey && provider.requiresApiKey !== false) {
             sendStatus(tabId, "Error: Missing API Key");
             sendResponse({ error: `Missing ${provider.label} API Key. Please configure it in extension options.` });
             return;
@@ -165,6 +167,8 @@ async function handleExtractionSingle(request, tabId, sendResponse) {
             providerResponse = await extractWithProviderTimeout(activeProvider, {
                 apiKey,
                 model,
+                baseUrl,
+                providerOptions,
                 base64Data,
                 prompt,
                 sendStatus: (status) => sendStatus(tabId, status),

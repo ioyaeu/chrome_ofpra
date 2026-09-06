@@ -326,6 +326,10 @@ async function injectButton() {
     modelSelect.id = 'gemini-model-selector';
     modelSelect.className = 'gemini-model-selector';
 
+    // Provider-specific quick settings (e.g. Ollama "Thinking"), same source as the options page.
+    const providerOptionsContainer = document.createElement('span');
+    providerOptionsContainer.id = 'gemini-provider-options';
+
     OFPRA_PROVIDER_OPTIONS.providerOrder.forEach((providerId) => {
         const provider = getProviderConfig(providerId);
         const opt = document.createElement('option');
@@ -359,11 +363,47 @@ async function injectButton() {
         modelSelect.value = selectedModel || provider.defaultModel;
     };
 
+    const renderProviderOptionSelects = (providerId) => {
+        const provider = getProviderConfig(providerId);
+        const values = currentProviderSettings.providerOptions[providerId] || {};
+        providerOptionsContainer.innerHTML = '';
+
+        (provider.settings || []).forEach((setting) => {
+            const select = document.createElement('select');
+            select.className = 'gemini-model-selector';
+            select.dataset.optionKey = setting.key;
+            select.style.marginLeft = '5px';
+
+            setting.choices.forEach((choice) => {
+                const opt = document.createElement('option');
+                opt.value = choice.id;
+                opt.textContent = choice.shortLabel || choice.label;
+                select.appendChild(opt);
+            });
+            select.value = values[setting.key] || setting.defaultValue;
+
+            const refreshTitle = () => {
+                const choice = setting.choices.find((entry) => entry.id === select.value) || setting.choices[0];
+                select.title = `${setting.label} (${provider.label}) - ${choice.hint || choice.label}`;
+            };
+            select.onchange = () => {
+                currentProviderSettings.providerOptions[providerId] = currentProviderSettings.providerOptions[providerId] || {};
+                currentProviderSettings.providerOptions[providerId][setting.key] = select.value;
+                chrome.storage.sync.set(buildProviderStoragePayload(currentProviderSettings));
+                refreshTitle();
+                console.log("Provider option switched:", providerId, setting.key, select.value);
+            };
+            refreshTitle();
+            providerOptionsContainer.appendChild(select);
+        });
+    };
+
     const renderCurrentModelOptions = () => {
         renderModelOptions(
             currentProviderSettings.selectedProvider,
             currentProviderSettings.selectedModelByProvider[currentProviderSettings.selectedProvider]
         );
+        renderProviderOptionSelects(currentProviderSettings.selectedProvider);
     };
 
     // The latest injected toolbar owns the shared re-render hook.
@@ -372,7 +412,7 @@ async function injectButton() {
     chrome.storage.local.get(OFPRA_PROVIDER_OPTIONS.modelCatalogStorageKey, (localData) => {
         toolbarModelCatalogs = OFPRA_PROVIDER_OPTIONS.normalizeModelCatalogs(localData);
 
-        chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys', 'imageInputPreference'], (data) => {
+        chrome.storage.sync.get(['apiKey', 'selectedModel', 'selectedProvider', 'selectedModelByProvider', 'apiKeys', 'baseUrls', 'providerOptions', 'imageInputPreference'], (data) => {
             currentProviderSettings = normalizeProviderSettings(data);
             providerSelect.value = currentProviderSettings.selectedProvider;
             renderCurrentModelOptions();
@@ -394,6 +434,7 @@ async function injectButton() {
 
     toolbar.appendChild(providerSelect);
     toolbar.appendChild(modelSelect);
+    toolbar.appendChild(providerOptionsContainer);
 
     // 2. Button 1: Single Vision
     const btnSingle = document.createElement('button');

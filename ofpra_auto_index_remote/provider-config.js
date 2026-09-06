@@ -5,6 +5,33 @@
         }
     };
 
+    // Shared by both local providers; declared once so options page and toolbar stay identical.
+    const ollamaThinkingSetting = {
+        key: "thinking",
+        label: "Thinking",
+        defaultValue: "off",
+        choices: [
+            {
+                id: "off",
+                label: "Off (fast)",
+                shortLabel: "Thinking: off",
+                hint: "The model answers directly. Recommended: the JSON shape is fixed, and some models never finish thinking on this task (gemma4:12b measured at 25k tokens without an answer). A few models ignore Off (qwen3-vl in Ollama 0.33) and need On."
+            },
+            {
+                id: "on",
+                label: "On (8k token budget)",
+                shortLabel: "Thinking: on (8k)",
+                hint: "Thinking-capable models reason before answering; output budget 8192 tokens. Measured 2026-09-05: gemma4:e4b ~20 s and qwen3.8:27b ~2 min, both with all fields right; gemma4:12b needs more and reads badly anyway."
+            },
+            {
+                id: "on-large",
+                label: "On, large budget (16k tokens)",
+                shortLabel: "Thinking: on (16k)",
+                hint: "Same, with a 16384-token budget. gemma4:12b then finishes in ~3 min on an M5 Pro without reading the page any better; slower machines or dense pages hit Chrome's hard 5-minute limit."
+            }
+        ]
+    };
+
     const providers = {
         gemini: {
             id: "gemini",
@@ -59,6 +86,32 @@
                 { id: "mistral-medium-2508", label: "Mistral Medium 3.1 Vision" },
                 { id: "mistral-medium-2505", label: "Mistral Medium 2.5 Vision" }
             ]
+        },
+        ollama: {
+            id: "ollama",
+            label: "Ollama (local)",
+            apiKeyLabel: "API Key (optional)",
+            apiKeyPlaceholder: "Only needed behind an authenticating proxy",
+            requiresApiKey: false,
+            baseUrlLabel: "Ollama Server URL",
+            defaultBaseUrl: "http://localhost:11434",
+            // Use the Instruct variants: the bare "qwen3-vl" tags are the Thinking variants, which ignore
+            // think:false in Ollama 0.33 and never answer within budget.
+            defaultModel: "qwen3-vl:8b-instruct",
+            implemented: true,
+            // Provider-specific settings rendered by the options page and the toolbar, stored under providerOptions.ollama.
+            settings: [ollamaThinkingSetting],
+            // Placeholder list of common vision tags; Refresh replaces it with what is actually pulled.
+            models: [
+                { id: "qwen3-vl:8b-instruct", label: "Qwen3-VL 8B Instruct" },
+                { id: "qwen3-vl:32b-instruct", label: "Qwen3-VL 32B Instruct (best single-shot, ~29 GB)" },
+                { id: "qwen3-vl:4b-instruct", label: "Qwen3-VL 4B Instruct" },
+                { id: "gemma4:e4b", label: "Gemma 4 E4B" },
+                { id: "qwen2.5vl", label: "Qwen2.5-VL" },
+                { id: "gemma3", label: "Gemma 3" },
+                { id: "llama3.2-vision", label: "Llama 3.2 Vision" },
+                { id: "minicpm-v", label: "MiniCPM-V" }
+            ]
         }
     };
 
@@ -75,7 +128,7 @@
         }
     };
 
-    const providerOrder = ["gemini", "openai", "mistral"];
+    const providerOrder = ["gemini", "openai", "mistral", "ollama"];
     const defaultProviderId = "gemini";
     const defaultImageInputPreference = "resized";
 
@@ -99,6 +152,35 @@
         return apiKeys;
     }
 
+    function normalizeBaseUrl(value, fallback) {
+        const trimmed = String(value || "").trim().replace(/\/+$/, "");
+        return trimmed || fallback || "";
+    }
+
+    function cloneDefaultBaseUrlMap() {
+        const baseUrls = {};
+        providerOrder.forEach((providerId) => {
+            if (providers[providerId].defaultBaseUrl) {
+                baseUrls[providerId] = providers[providerId].defaultBaseUrl;
+            }
+        });
+        return baseUrls;
+    }
+
+    function cloneDefaultProviderOptionMap() {
+        const providerOptions = {};
+        providerOrder.forEach((providerId) => {
+            const settingsList = providers[providerId].settings || [];
+            if (!settingsList.length) return;
+
+            providerOptions[providerId] = {};
+            settingsList.forEach((setting) => {
+                providerOptions[providerId][setting.key] = setting.defaultValue;
+            });
+        });
+        return providerOptions;
+    }
+
     function normalizeModelSelection(providerId, modelId) {
         if (!modelId) return modelId;
 
@@ -109,6 +191,8 @@
     function normalizeStoredSettings(data) {
         const selectedModelByProvider = cloneDefaultModelMap();
         const apiKeys = cloneEmptyApiKeyMap();
+        const baseUrls = cloneDefaultBaseUrlMap();
+        const providerOptions = cloneDefaultProviderOptionMap();
         const hasPerProviderModels = !!(data && data.selectedModelByProvider);
         const hasPerProviderApiKeys = !!(data && data.apiKeys);
 
@@ -123,6 +207,22 @@
         }
         if (data && data.apiKey && !hasPerProviderApiKeys) {
             apiKeys.gemini = data.apiKey;
+        }
+        if (data && data.baseUrls) {
+            Object.keys(baseUrls).forEach((providerId) => {
+                baseUrls[providerId] = normalizeBaseUrl(data.baseUrls[providerId], baseUrls[providerId]);
+            });
+        }
+        if (data && data.providerOptions) {
+            Object.keys(providerOptions).forEach((providerId) => {
+                const stored = data.providerOptions[providerId] || {};
+                (providers[providerId].settings || []).forEach((setting) => {
+                    const value = stored[setting.key];
+                    if (setting.choices.some((choice) => choice.id === value)) {
+                        providerOptions[providerId][setting.key] = value;
+                    }
+                });
+            });
         }
 
         providerOrder.forEach((providerId) => {
@@ -143,6 +243,8 @@
             selectedProvider: data && data.selectedProvider ? data.selectedProvider : defaultProviderId,
             selectedModelByProvider,
             apiKeys,
+            baseUrls,
+            providerOptions,
             imageInputPreference: data && data.imageInputPreference ? data.imageInputPreference : defaultImageInputPreference
         };
     }
@@ -154,6 +256,8 @@
             selectedProvider: normalized.selectedProvider,
             selectedModelByProvider: normalized.selectedModelByProvider,
             apiKeys: normalized.apiKeys,
+            baseUrls: normalized.baseUrls,
+            providerOptions: normalized.providerOptions,
             imageInputPreference: normalized.imageInputPreference,
             apiKey: normalized.apiKeys.gemini,
             selectedModel: normalized.selectedModelByProvider.gemini
@@ -243,28 +347,108 @@
             .map((model) => toModelEntry(String(model.id), model.name));
     }
 
+    // Ollama does not flag every image model: deepseek-ocr reports capabilities ["completion"]
+    // although it only works on images. OCR models are vision models by definition.
+    function isOllamaVisionModel(name, capabilities, family) {
+        if (Array.isArray(capabilities) && capabilities.includes("vision")) return true;
+        if (Array.isArray(capabilities) && !capabilities.includes("completion")) return false;
+        return /ocr/i.test(String(name || "")) || /ocr/i.test(String(family || ""));
+    }
+
+    function buildOllamaHeaders(apiKey) {
+        const headers = { "Content-Type": "application/json" };
+        if (apiKey) {
+            headers.Authorization = `Bearer ${apiKey}`;
+        }
+        return headers;
+    }
+
+    // Ollama answers 403 with an empty body when the request Origin is not in OLLAMA_ORIGINS,
+    // which is always the case for a Chrome extension until the user allows it explicitly.
+    function buildOllamaOriginHint() {
+        const extensionId = global.chrome?.runtime?.id;
+        const extensionOrigin = extensionId ? `chrome-extension://${extensionId}` : "chrome-extension://*";
+        return `Ollama rejected this extension's origin (HTTP 403). Allow it in OLLAMA_ORIGINS, e.g. on macOS: launchctl setenv OLLAMA_ORIGINS "${extensionOrigin}" then quit and reopen Ollama; or start it with OLLAMA_ORIGINS="${extensionOrigin}" ollama serve.`;
+    }
+
+    async function fetchOllamaJson(url, init, serverUrl) {
+        let response;
+        try {
+            response = await fetch(url, init);
+        } catch (error) {
+            throw new Error(`Cannot reach Ollama at ${serverUrl} (${error.message}). Make sure Ollama is running and the server URL is correct.`);
+        }
+        if (response.status === 403) {
+            throw new Error(buildOllamaOriginHint());
+        }
+        return readJsonResponse(response);
+    }
+
+    // Every installed tag with its capabilities. Recent Ollama builds list capabilities directly in
+    // /api/tags; otherwise ask /api/show. Builds that expose neither leave capabilities null.
+    async function fetchOllamaInstalledModels(apiKey, baseUrl) {
+        const serverUrl = normalizeBaseUrl(baseUrl, providers.ollama.defaultBaseUrl);
+        const headers = buildOllamaHeaders(apiKey);
+        const tags = await fetchOllamaJson(`${serverUrl}/api/tags`, { headers }, serverUrl);
+        const installed = (tags.models || [])
+            .map((model) => ({
+                name: String(model?.name || model?.model || ""),
+                family: model?.details?.family || "",
+                capabilities: Array.isArray(model?.capabilities) ? model.capabilities : null
+            }))
+            .filter((model) => model.name);
+
+        const missingCapabilities = installed.filter((model) => !model.capabilities);
+        for (let index = 0; index < missingCapabilities.length; index += 4) {
+            const chunk = missingCapabilities.slice(index, index + 4);
+            const details = await Promise.all(chunk.map((model) => fetchOllamaJson(`${serverUrl}/api/show`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ model: model.name })
+            }, serverUrl).catch(() => null)));
+
+            chunk.forEach((model, position) => {
+                model.capabilities = Array.isArray(details[position]?.capabilities) ? details[position].capabilities : null;
+                model.family = model.family || details[position]?.details?.family || "";
+            });
+        }
+
+        return installed;
+    }
+
+    // "ollama": models that can read the page themselves.
+    async function fetchOllamaModels(apiKey, baseUrl) {
+        const installed = await fetchOllamaInstalledModels(apiKey, baseUrl);
+        return installed
+            .filter((model) => !model.capabilities || isOllamaVisionModel(model.name, model.capabilities, model.family))
+            .map((model) => toModelEntry(model.name));
+    }
+
     const modelFetchers = {
         gemini: fetchGeminiModels,
         openai: fetchOpenAiModels,
-        mistral: fetchMistralModels
+        mistral: fetchMistralModels,
+        ollama: fetchOllamaModels
     };
 
     // Runs from the options page only: content scripts must not call provider APIs directly.
-    async function fetchProviderModels(providerId, apiKey) {
+    async function fetchProviderModels(providerId, apiKey, baseUrl) {
         const provider = getProviderConfig(providerId);
         const fetchModels = modelFetchers[provider.id];
 
         if (!fetchModels) {
             throw new Error(`Model discovery is not available for ${provider.label}.`);
         }
-        if (!apiKey) {
+        if (!apiKey && provider.requiresApiKey !== false) {
             throw new Error(`Missing ${provider.label} API key.`);
         }
 
-        const models = sortModelEntries(dedupeModelEntries(await fetchModels(apiKey)));
+        const models = sortModelEntries(dedupeModelEntries(await fetchModels(apiKey, baseUrl)));
 
         if (!models.length) {
-            throw new Error(`${provider.label} returned no usable model for this key.`);
+            throw new Error(provider.requiresApiKey === false
+                ? `${provider.label} returned no vision-capable model. Pull one first, e.g. ollama pull ${provider.defaultModel}.`
+                : `${provider.label} returned no usable model for this key.`);
         }
 
         return { models, fetchedAt: Date.now() };
@@ -312,6 +496,9 @@
         getProviderConfig,
         normalizeStoredSettings,
         buildStoragePayload,
+        normalizeBaseUrl,
+        buildOllamaOriginHint,
+        isOllamaVisionModel,
         modelCatalogStorageKey,
         modelCatalogMaxAgeMs,
         fetchProviderModels,
